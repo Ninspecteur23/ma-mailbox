@@ -28,15 +28,23 @@
       --orange: #fb923c; --orange-soft: #3a2414; --red: #f87171; --red-soft: #3b1818;
     }
   }
+  /* Hauteur de la barre d'état de l'iPhone : réglée par reglerHautEcran() dans l'app installée (iOS n'est pas fiable là-dessus). */
+  :root { --haut-ecran: env(safe-area-inset-top, 0px); }
+  /* Bande fixe sous la barre d'état : le contenu qui défile n'y passe pas dessous. */
+  body::before { content: ""; position: fixed; z-index: 6; left: 0; right: 0; top: 0; height: var(--haut-ecran); background: var(--bg); pointer-events: none; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body { margin: 0; background: var(--bg); color: var(--ink);
          font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
          padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
   /* En-tête clair, sans bandeau : il se fond dans le fond de page et reste visible en haut quand on fait défiler. */
-  header { position: sticky; top: 0; z-index: 5; padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+  header { position: sticky; top: 0; z-index: 5; padding: calc(10px + var(--haut-ecran)) 16px 10px;
            background: color-mix(in srgb, var(--bg) 82%, transparent); -webkit-backdrop-filter: saturate(1.6) blur(14px); backdrop-filter: saturate(1.6) blur(14px);
-           border-bottom: 1px solid transparent; transition: border-color .2s; }
+           border-bottom: 1px solid transparent; transition: border-color .2s, transform .25s ease; }
   body.defile header { border-bottom-color: var(--line); }
+  /* En défilant vers le bas, l'en-tête s'efface ; il revient dès qu'on remonte un peu. */
+  body.entete-cachee header { transform: translateY(-100%); }
+  /* Accueil : les dates de lecture et de synchro sont dans la grande carte bleue. */
+  body.accueil header p { display: none; }
   .entete { display: flex; align-items: center; gap: 10px; max-width: 640px; margin: 0 auto; }
   .entete .logo { width: 40px; height: 40px; flex: none; border-radius: 13px; display: grid; place-items: center; font-size: 21px;
                   background: linear-gradient(140deg, #3b82f6, #1d4ed8); box-shadow: 0 4px 12px rgba(37,99,235,.35); }
@@ -79,6 +87,8 @@
   .hero-stats b { display: block; font-size: 19px; font-variant-numeric: tabular-nums; }
   .hero-stats span { display: block; font-size: 11px; line-height: 1.25; color: rgba(255,255,255,.75); }
   .hero-stats .alerte b { color: #fecaca; }
+  .hero-synchro { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.2);
+                  font-size: 11.5px; color: rgba(255,255,255,.8); }
   .segments { display: grid; grid-template-columns: 1fr .9fr 1.25fr; gap: 4px; padding: 4px; margin-bottom: 12px; border-radius: 14px;
               background: var(--line); }
   .segments button { min-width: 0; border: 0; border-radius: 11px; background: none; color: var(--muted); font: inherit; font-size: 12.5px;
@@ -147,7 +157,9 @@
   .envoi-tete .chev { font-size: 18px; color: var(--muted); transition: transform .15s; }
   .envoi-tete.ouvert .chev { transform: rotate(90deg); }
   .envoi-corps { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
-  .filtre-colis { position: sticky; top: var(--entete, calc(64px + env(safe-area-inset-top))); z-index: 3; background: var(--bg); padding: 10px 0 6px; margin-bottom: 6px; }
+  body.entete-cachee .filtre-colis { top: var(--haut-ecran); }
+  .filtre-colis { transition: top .25s ease; }
+  .filtre-colis { position: sticky; top: var(--entete, calc(64px + var(--haut-ecran))); z-index: 3; background: var(--bg); padding: 10px 0 6px; margin-bottom: 6px; }
   .filtre-colis input { margin: 0; font-size: 17px; letter-spacing: .04em; }
   .filtre-colis .meta { margin: 6px 2px 0; }
   .sep-coches { margin: 20px 0 10px; padding-top: 14px; border-top: 2px dashed var(--line); color: var(--green); }
@@ -229,7 +241,7 @@
   #zoom img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain; transform-origin: 0 0;
     will-change: transform; -webkit-user-drag: none; }
   #zoom .zbarre { position: absolute; left: 0; right: 0; top: 0; display: flex; gap: 8px; align-items: center;
-    padding: calc(env(safe-area-inset-top) + 10px) 12px 10px; background: linear-gradient(rgba(0,0,0,.75), rgba(0,0,0,0)); color: #fff; }
+    padding: calc(var(--haut-ecran) + 10px) 12px 10px; background: linear-gradient(rgba(0,0,0,.75), rgba(0,0,0,0)); color: #fff; }
   #zoom .zbarre span { flex: 1; font-size: 12px; opacity: .85; min-width: 0; }
   #zoom .zbarre button, #zoom .zbarre a { background: rgba(255,255,255,.18); color: #fff; border: 0; border-radius: 99px;
     padding: 8px 12px; font: inherit; font-size: 14px; text-decoration: none; }
@@ -387,6 +399,7 @@
   <div class="rg-bloc" id="rg-connexion" style="display:none">
     <b>🔐 Connexion à ton script</b>
     <div class="meta" id="rg-cx-etat"></div>
+    <div class="meta" id="rg-diag" style="font-size:11px"></div>
     <button class="btn second" id="rg-cx-changer">Changer l'URL ou la clé</button>
     <button class="mini gris" id="rg-cx-oublier" style="margin-top:10px">Déconnecter ce téléphone</button>
   </div>
@@ -431,10 +444,27 @@
    * L'URL et la clé sont saisies une fois et gardées sur ce téléphone : la page elle-même n'en contient aucune. */
   const AUTONOME = !(window.google && google.script && google.script.run);
   const CLE_API = 'mb_api', CACHE_DONNEES = 'mb-donnees', ADRESSE_ETAT = 'etat-donnees.json';
-  let API = null, ETAT_SAUVE = null;
+  let API = null, ETAT_SAUVE = null, ETAT_ENTETE = '';
+  const VERSION_PAGE = '19/12/2026 · 3';
   try { API = JSON.parse(localStorage.getItem(CLE_API) || 'null'); } catch (e) { API = null; }
   if (!API || !API.url || !API.cle) API = null;
 
+  /* Haut de l'écran dans l'app installée sur iPhone. Selon la version d'iOS, la page commence sous la barre d'état
+     ou passe derrière, et env(safe-area-inset-top) est parfois faux (doublé, ou 0). On regarde donc où commence
+     vraiment la page : si elle occupe tout l'écran, on réserve la hauteur de la barre d'état ; sinon, rien. */
+  function reglerHautEcran() {
+    const installee = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+    if (!installee || !document.body) return;
+    const sonde = document.createElement('div');
+    sonde.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:env(safe-area-inset-top,0px);visibility:hidden';
+    document.body.appendChild(sonde);
+    const env = sonde.offsetHeight;
+    sonde.remove();
+    const hautEcran = Math.max(screen.height, screen.width);
+    const toutEcran = hautEcran - Math.max(window.innerHeight, document.documentElement.clientHeight) < 20;
+    const barre = hautEcran >= 852 ? 59 : hautEcran >= 812 ? 47 : 20;
+    document.documentElement.style.setProperty('--haut-ecran', (toutEcran ? Math.max(env, barre) : 0) + 'px');
+  }
   /* Traduit une réponse qui n'est pas du JSON (page Google) en explication claire. */
   function diagnosticApi(texte) {
     const t = String(texte || '');
@@ -890,6 +920,7 @@
           <div class="${k.sansSuivi ? 'alerte' : ''}"><b>${k.sansSuivi}</b><span>⚠️ sans suivi</span></div>
           <div><b>${delai}</b><span>⏱️ délai</span></div>
         </div>
+        <div class="hero-synchro" id="hero-synchro">${lignesSynchro().map(l => `<span>${esc(l)}</span>`).join('')}</div>
       </section>`;
 
     /* Accès rapide : colis vers la mailbox, livraisons directes en France, remboursés par eBay. */
@@ -1473,6 +1504,7 @@
       : VUE === 'stats' ? vueStats() : VUE === 'photos' ? vuePhotos() : VUE === 'france' ? vueFrance() : vueRecherche();
     majPastillePhotos();
     chargerMinisManquantes();
+    majEntete();
     /* App installable : chaque nouvel état reçu du script est gardé pour le prochain démarrage. */
     if (AUTONOME && DATA && DATA !== ETAT_SAUVE) { ETAT_SAUVE = DATA; sauverEtat(DATA); }
     /* Photo affichée en grand : on la remplace par la version haute définition. */
@@ -1528,7 +1560,7 @@
   function appeler(fonction, args, bouton, succes) {
     if (bouton) { bouton.disabled = true; bouton.dataset.texte = bouton.textContent; bouton.textContent = '…'; }
     google.script.run
-      .withSuccessHandler(d => { DATA = d; afficher(); succes && succes(); })
+      .withSuccessHandler(d => { DATA = d; ETAT_ENTETE = ''; afficher(); succes && succes(); })
       .withFailureHandler(e => {
         if (bouton) { bouton.disabled = false; bouton.textContent = bouton.dataset.texte; }
         toast('❌ ' + e.message);
@@ -1536,7 +1568,15 @@
   }
 
   /* Fine ligne sous l'en-tête dès qu'on fait défiler. */
-  window.addEventListener('scroll', () => document.body.classList.toggle('defile', window.scrollY > 4), { passive: true });
+  let DERNIER_Y = 0;
+  window.addEventListener('scroll', () => {
+    const y = Math.max(0, window.scrollY), h = document.querySelector('header').offsetHeight, dy = y - DERNIER_Y;
+    document.body.classList.toggle('defile', y > 4);
+    if (y < h) document.body.classList.remove('entete-cachee');
+    else if (dy > 8) document.body.classList.add('entete-cachee');
+    else if (dy < -8) document.body.classList.remove('entete-cachee');
+    if (y < h || Math.abs(dy) > 8) DERNIER_Y = y;
+  }, { passive: true });
   /* Un seul menu « ⋯ » ouvert à la fois ; un toucher ailleurs le referme. */
   document.addEventListener('click', e => {
     const ouvert = e.target.closest && e.target.closest('details.plus');
@@ -1845,7 +1885,7 @@
       bm.disabled = true; bm.textContent = '⏳ Enregistrement…';
       d.ids = AJ.edition.ids;
       google.script.run
-        .withSuccessHandler(r => { DATA = r; fermerAjout(); afficher(); toast('✏️ Achat modifié'); })
+        .withSuccessHandler(r => { DATA = r; ETAT_ENTETE = ''; fermerAjout(); afficher(); toast('✏️ Achat modifié'); })
         .withFailureHandler(e => { bm.disabled = false; bm.textContent = 'Enregistrer les modifications'; err.textContent = '❌ ' + (e && e.message ? e.message : e); })
         .modifierLotApp(d);
       return;
@@ -1856,7 +1896,7 @@
     b.disabled = true; b.textContent = '⏳ Enregistrement…';
     google.script.run
       .withSuccessHandler(r => {
-        DATA = r; fermerAjout();
+        DATA = r; ETAT_ENTETE = ''; fermerAjout();
         if (d.direct) FILTRE_ATTENTE = 'direct';
         if (VUE !== 'attente') changerVue('attente'); else afficher();
         window.scrollTo(0, 0);
@@ -1873,6 +1913,8 @@
     const toutEnUn = !!(DATA && DATA.reglages);
     /* App installable : connexion au script. Version tout-en-un : dossier photos et mails. */
     $a('rg-connexion').style.display = AUTONOME ? '' : 'none';
+    if (AUTONOME) $a('rg-diag').textContent = 'Version de la page : ' + VERSION_PAGE + ' · écran ' + screen.width + '×' + screen.height +
+      ' · zone ' + window.innerHeight + ' · haut ' + getComputedStyle(document.documentElement).getPropertyValue('--haut-ecran').trim();
     if (AUTONOME) $a('rg-cx-etat').textContent = API ? '✅ Script : ' + urlCourte(API.url) + ' · clé ••••' + API.cle.slice(-4) : '⚠️ Pas encore connectée';
     $a('rg-bloc-dossier').style.display = toutEnUn ? '' : 'none';
     $a('rg-bloc-notif').style.display = toutEnUn ? '' : 'none';
@@ -1895,7 +1937,7 @@
     bouton.disabled = true; bouton.textContent = '⏳ …';
     $a('rg-erreur').textContent = '';
     google.script.run
-      .withSuccessHandler(d => { DATA = d; bouton.disabled = false; bouton.textContent = texte; afficher(); ouvrirReglages(); toast(message(d)); })
+      .withSuccessHandler(d => { DATA = d; ETAT_ENTETE = ''; bouton.disabled = false; bouton.textContent = texte; afficher(); ouvrirReglages(); toast(message(d)); })
       .withFailureHandler(e => { bouton.disabled = false; bouton.textContent = texte; $a('rg-erreur').textContent = '❌ ' + (e && e.message ? e.message : e); })[fonction](arg);
   }
   $a('btn-reglages').addEventListener('click', ouvrirReglages);
@@ -1992,13 +2034,21 @@
   }
 
   /* En-tête : quand le classeur a été lu (et la dernière synchro eBay). */
-  /* etat : '' (à jour), 'maj' (mise à jour en cours) ou 'ko' (pas pu mettre à jour). */
-  function majEntete(etat) {
-    if (!DATA) return;
+  /* Lignes « classeur lu le … » et « eBay synchronisé le … », selon ETAT_ENTETE :
+     '' (à jour), 'maj' (mise à jour en cours) ou 'ko' (pas pu mettre à jour). */
+  function lignesSynchro() {
+    if (!DATA) return [];
     const lu = String(DATA.majLe || '').replace(/^(\d\d\/\d\d)\/\d{4} (\d\d:\d\d)$/, '$1 à $2');
-    const ligne1 = etat === 'maj' ? '⏳ Mise à jour… · lu le ' + lu : etat === 'ko' ? '⚠️ Pas à jour · lu le ' + lu : '📄 Classeur lu le ' + lu;
-    document.getElementById('maj').innerHTML = `<span>${esc(ligne1)}</span>` +
-      (DATA.derniereSynchroEbay ? `<span>🛒 eBay synchronisé le ${esc(DATA.derniereSynchroEbay)}</span>` : '');
+    const l1 = ETAT_ENTETE === 'maj' ? '⏳ Mise à jour… · lu le ' + lu : ETAT_ENTETE === 'ko' ? '⚠️ Pas à jour · lu le ' + lu : '📄 Classeur lu le ' + lu;
+    return DATA.derniereSynchroEbay ? [l1, '🛒 eBay synchronisé le ' + DATA.derniereSynchroEbay] : [l1];
+  }
+  function majEntete(etat) {
+    if (etat !== undefined) ETAT_ENTETE = etat;
+    if (!DATA) return;
+    const html = lignesSynchro().map(l => `<span>${esc(l)}</span>`).join('');
+    document.getElementById('maj').innerHTML = html;
+    const carte = document.getElementById('hero-synchro');
+    if (carte) carte.innerHTML = html;
     mesurerEntete();
   }
   /* Hauteur réelle de l'en-tête, pour que la barre de recherche collante (onglet Photos) se place juste dessous. */
@@ -2069,6 +2119,8 @@
      sur le téléphone, affiché tout de suite, et mise à jour depuis le script. */
   if (AUTONOME) {
     document.getElementById('btn-reglages').style.display = '';
+    reglerHautEcran();
+    window.addEventListener('orientationchange', () => setTimeout(reglerHautEcran, 300));
     document.querySelector('.entete .logo').innerHTML = '<img src="icone-180.png" alt="">';
     /* 🛒 eBay : affiché seulement si le script dit que la synchro est configurée. */
     document.getElementById('btn-ebay').style.display = 'none';

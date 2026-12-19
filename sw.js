@@ -5,7 +5,7 @@
  * Changer COQUILLE (v2, v3…) quand on modifie les icônes ou le manifest. La page, elle, est
  * toujours reprise sur le réseau quand il répond vite : une mise à jour arrive au lancement suivant.
  */
-const COQUILLE = 'mb-coquille-v2';
+const COQUILLE = 'mb-coquille-v3';
 const FICHIERS = ['./', './index.html', './manifest.webmanifest', './icone-180.png', './icone-192.png', './icone-512.png'];
 
 self.addEventListener('install', e => {
@@ -33,13 +33,16 @@ function pageReseauPuisCache(req) {
     const finir = r => { if (!fini && r) { fini = true; resolve(r); } };
     const copie = () => c.match('./index.html').then(r => r || c.match('./'));
     const minuteur = setTimeout(() => copie().then(finir), 2500);
-    fetch(req).then(rep => {
-      clearTimeout(minuteur);
-      if (rep.ok && !rep.redirected) c.put('./index.html', rep.clone());
-      finir(rep);
-    }).catch(() => {
-      clearTimeout(minuteur);
-      copie().then(r => finir(r || Response.error()));
-    });
+    /* « no-cache » : on redemande toujours la page au serveur (sinon une copie du navigateur peut servir 10 min). */
+    fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' })
+      .then(rep => rep.redirected ? fetch(req) : rep, () => fetch(req))
+      .then(rep => {
+        clearTimeout(minuteur);
+        if (rep.ok && !rep.redirected) c.put('./index.html', rep.clone());
+        finir(rep);
+      }).catch(() => {
+        clearTimeout(minuteur);
+        copie().then(r => finir(r || Response.error()));
+      });
   }));
 }
