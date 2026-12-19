@@ -147,6 +147,22 @@
   .cycle-reglage { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 12.5px; color: var(--muted); margin: 0 0 12px; }
   .cycle-reglage select { font: inherit; font-size: 14px; font-weight: 700; color: var(--blue); padding: 4px 8px; border-radius: 10px;
     border: 1px solid var(--line); background: var(--card); }
+  /* Estimation de l'envoi vers la France (onglet France) */
+  .estim { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-bottom: 18px; }
+  .estim-tete { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .estim-tete b { font-size: 15px; }
+  .estim-poids { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; margin-top: 4px; }
+  .estim-poids small { font-size: 13px; font-weight: 600; color: var(--muted); margin-left: 8px; }
+  .estim-lignes { display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; margin-top: 10px; font-size: 14px; }
+  .estim-lignes span:nth-child(even) { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .estim-lignes .estim-total { border-top: 1px solid var(--line); padding-top: 6px; font-weight: 800; }
+  .estim-barre { text-align: center; font-size: 13px; color: var(--muted); padding: 0 0 6px; }
+  .estim-barre:empty { display: none; }
+  #estimation { position: fixed; left: 0; right: 0; bottom: 0; z-index: 8; background: var(--bg); display: none;
+                border-radius: 18px 18px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); max-height: 92vh; overflow-y: auto; }
+  #estimation h3 { margin: 0 0 4px; font-size: 17px; }
+  #es-erreur { color: var(--red); font-size: 13px; margin-top: 8px; }
+  #es-erreur:empty { display: none; }
   .esu-ligne { display: block; font-style: normal; font-size: 11.5px; color: var(--muted); margin-top: 4px; }
   button.kpi { font: inherit; color: inherit; text-align: left; cursor: pointer; width: 100%; }
   button.kpi.on { border-color: var(--blue, #2563eb); box-shadow: 0 0 0 1px var(--blue, #2563eb) inset; }
@@ -420,6 +436,55 @@
   <button class="btn second" id="rg-fermer">Fermer</button>
 </div>
 
+<div id="estimation" role="dialog" aria-modal="true">
+  <h3>⚖️ Réglages de l'estimation</h3>
+  <div class="meta">Valeurs de départ tirées de ton envoi FedEx de septembre (tarif mailbox et facture de droits et taxes). Change-les si ta mailbox actuelle facture autrement.</div>
+  <div class="rg-bloc"><b>Recaler le poids sur un envoi passé</b>
+    <div class="meta" id="es-coef"></div>
+    <label class="champ">Envoi vers la France<select id="es-envoi"></select></label>
+    <label class="choix" style="border-top:0"><input type="checkbox" id="es-ouvert" checked>
+      <div>Courriers ouverts à la mailbox pour cet envoi<small class="meta" style="display:block">Chaque carte seule en toploader + team bag, sans enveloppe. Cochée d'office pour les envois jusqu'à septembre 2026 (ancienne mailbox), décochée après.</small></div></label>
+    <div class="meta" id="es-envoi-estime"></div>
+    <label class="champ">Poids réel du colis<input id="es-reel" placeholder="ex. 1,53 kg ou 3 lb 6 oz" autocomplete="off"></label>
+    <button class="btn second" id="es-recaler">Recaler et enregistrer</button>
+  </div>
+  <div class="rg-bloc"><b>Poids (en grammes)</b>
+    <div class="deux">
+      <label class="champ">Carte seule<input id="es-carte" inputmode="decimal"></label>
+      <label class="champ">Sleeve<input id="es-sleeve" inputmode="decimal"></label>
+      <label class="champ">Toploader<input id="es-toploader" inputmode="decimal"></label>
+      <label class="champ">Enveloppe ESU<input id="es-enveloppe" inputmode="decimal"></label>
+      <label class="champ">Carton et calage<input id="es-carton" inputmode="decimal"></label>
+      <label class="champ">Team bag<input id="es-teambag" inputmode="decimal"></label>
+    </div>
+    <label class="choix" style="border-top:0;margin-top:8px"><input type="checkbox" id="es-ouvre">
+      <div>Ma mailbox actuelle ouvre les courriers<small class="meta" style="display:block">Chaque carte, lots compris, en toploader + team bag, sans enveloppe.</small></div></label>
+    <div class="meta">Sinon : carte eBay ou à l'unité = carte + sleeve + toploader ; enveloppe ESU en plus, une par n° de suivi ESU ; lot ajouté à la main = cartes seules.</div>
+  </div>
+  <div class="rg-bloc"><b>Envoi payé à la mailbox (en dollars)</b>
+    <div class="deux">
+      <label class="champ">FedEx jusqu'à 0,5 kg<input id="es-base" inputmode="decimal"></label>
+      <label class="champ">Par 0,5 kg en plus<input id="es-pas" inputmode="decimal"></label>
+      <label class="champ">Frais de traitement<input id="es-fraisMailbox" inputmode="decimal"></label>
+      <label class="champ">Assurance (0 si aucune)<input id="es-assurance" inputmode="decimal"></label>
+    </div>
+    <div class="meta">FedEx facture au 0,5 kg supérieur. En septembre : 67,17 $ pour 3 lb 6 oz (1,53 kg), plus 3 $ de traitement et 7,50 $ d'assurance.</div>
+  </div>
+  <div class="rg-bloc"><b>Payé à FedEx à la livraison</b>
+    <div class="deux">
+      <label class="champ">TVA (%)<input id="es-tva" inputmode="decimal"></label>
+      <label class="champ">Droits au-delà de 150 € (%)<input id="es-droits" inputmode="decimal"></label>
+      <label class="champ">Droits envoi ≤ 150 € (€)<input id="es-forfait" inputmode="decimal"></label>
+      <label class="champ">Frais de dossier HT (€)<input id="es-debours" inputmode="decimal"></label>
+    </div>
+    <div class="meta">Comme sur ta facture de septembre : TVA sur la valeur des cartes + les droits ; 3 € de droits pour un envoi de 150 € ou moins (règle UE depuis juillet 2026), 0 % au-delà pour des cartes à collectionner ; frais de dossier FedEx 15 € (ou 2,5 % des taxes s'ils sont plus élevés), plus leur TVA.</div>
+  </div>
+  <div id="es-erreur"></div>
+  <button class="btn" id="es-enregistrer">Enregistrer</button>
+  <button class="mini gris" id="es-defaut" style="margin-top:10px">Revenir aux valeurs de départ</button>
+  <button class="btn second" id="es-fermer">Fermer</button>
+</div>
+
 <div id="cycle" role="dialog" aria-modal="true">
   <h3>💳 Début du cycle de ta carte</h3>
   <div class="meta">Touche le jour où ton relevé recommence. Chaque cycle porte le nom du mois où il se termine, comme sur le relevé.</div>
@@ -446,7 +511,7 @@
   const AUTONOME = !(window.google && google.script && google.script.run);
   const CLE_API = 'mb_api', CACHE_DONNEES = 'mb-donnees', ADRESSE_ETAT = 'etat-donnees.json';
   let API = null, ETAT_SAUVE = null, ETAT_ENTETE = '';
-  const VERSION_PAGE = '20/12/2026 · 2';
+  const VERSION_PAGE = '20/12/2026 · 5';
   try { API = JSON.parse(localStorage.getItem(CLE_API) || 'null'); } catch (e) { API = null; }
   if (!API || !API.url || !API.cle) API = null;
 
@@ -1168,6 +1233,7 @@
     if (b) { b.disabled = !n; b.textContent = n ? `✅ Valider la réception (${pluriel(n, 'carte')})` : 'Coche au moins une carte'; }
     const f = document.getElementById('btn-france');
     if (f) { f.disabled = !n; f.textContent = n ? `🇫🇷 Noter l'envoi de ${pluriel(n, 'carte')}` : 'Coche les cartes envoyées'; }
+    majEstimation();
   }
 
   function majPastillePhotos() {
@@ -1391,6 +1457,108 @@
       ${repli ? `<div class="meta">Les ${compte(sansDateL)} cartes renvoyées sans date d'envoi sont comptées comme parties le ${dateFr(repli)}. Note la date des prochains envois dans l'onglet 🇫🇷 France.</div>` : ''}</div>`;
   }
 
+  /* ───── Estimation de l'envoi vers la France : poids, FedEx, douane ───── */
+  /* Poids en grammes, envoi en dollars (FedEx par 0,5 kg + frais de la mailbox), taxes en % ou en euros.
+     Valeurs de départ : envoi FedEx International Priority de septembre 2026 (67,17 $ pour 1,53 kg,
+     facturé entre 1,5 et 2 kg ; 3 $ de traitement ; 7,50 $ d'assurance) et sa facture de droits et taxes
+     (3 € de droits, TVA 20 % sur valeur + droits, 15 € de frais de dossier + TVA). coef : recalage du poids,
+     au départ sur ce même envoi : 67 cartes chacune en toploader + team bag (courriers ouverts), 3 lb 6 oz.
+     ouvre : la mailbox actuelle ouvre les courriers (pas d'enveloppe ESU, team bag sur chaque carte). */
+  const ESTIM_DEFAUT = { carte: 2, sleeve: 0.5, toploader: 5.5, enveloppe: 5, carton: 350, teambag: 1.5, ouvre: false,
+    coef: 1.86, recale: 'envoi de septembre : 67 cartes en toploader + team bag, 1,53 kg',
+    base: 45, pas: 7.4, fraisMailbox: 3, assurance: 7.5, tva: 20, droits: 0, forfait: 3, debours: 15, deboursPct: 2.5 };
+  const CLE_ESTIM = 'mb_estim2', CLE_TAUX_USD = 'mb_taux_usd';
+  let ESTIM = Object.assign({}, ESTIM_DEFAUT);
+  try { Object.assign(ESTIM, JSON.parse(localStorage.getItem(CLE_ESTIM) || '{}')); } catch (e) { /* valeurs de départ */ }
+  let TAUX_USD = null, TAUX_USD_DEMANDE = false;
+  try { const m = JSON.parse(localStorage.getItem(CLE_TAUX_USD) || 'null'); if (m && m.taux > 0) TAUX_USD = m.taux; } catch (e) { /* rien */ }
+  /* Euros pour 1 dollar : dernier taux connu tout de suite, taux du jour demandé une fois par ouverture. */
+  function tauxUsd() {
+    if (!TAUX_USD_DEMANDE) {
+      TAUX_USD_DEMANDE = true;
+      google.script.run.withSuccessHandler(res => {
+        if (res && res.taux > 0) {
+          TAUX_USD = res.taux;
+          try { localStorage.setItem(CLE_TAUX_USD, JSON.stringify({ taux: res.taux, le: Date.now() })); } catch (e) { /* rien */ }
+          majEstimation();
+        }
+      }).withFailureHandler(() => { /* on garde le dernier taux connu */ }).getTauxEUR('USD');
+    }
+    return TAUX_USD;
+  }
+  /* Contenu, sans carton ni recalage. Courriers fermés : cartes en toploader (+ sleeve), enveloppes ESU, cartes de lots nues.
+     Courriers ouverts : chaque carte, lots compris, en toploader + sleeve + team bag, sans enveloppe. */
+  function poidsObjets(liste, E, ouvert) {
+    let enToploader = 0, enLot = 0;
+    liste.forEach(a => { if (!ouvert && horsEbay(a) && qteDe(a) > 1) enLot += qteDe(a); else enToploader += qteDe(a); });
+    const enveloppes = ouvert ? 0 : enveloppesEsu(liste);
+    const parCarte = E.carte + E.sleeve + E.toploader + (ouvert ? E.teambag : 0);
+    return { enToploader, enLot, enveloppes, ouvert: !!ouvert, g: enToploader * parCarte + enLot * E.carte + enveloppes * E.enveloppe };
+  }
+  function estimer(liste) {
+    const E = ESTIM, o = poidsObjets(liste, E, E.ouvre);
+    const grammes = liste.length ? E.carton + (E.coef || 1) * o.g : 0;
+    const facture = liste.length ? Math.max(0.5, Math.ceil(grammes / 500) * 0.5) : 0;
+    const fedexUsd = liste.length ? E.base + (facture / 0.5 - 1) * E.pas : 0;
+    const envoiUsd = liste.length ? fedexUsd + E.fraisMailbox + E.assurance : 0;
+    const valeur = liste.reduce((s, a) => s + (a.prixCarte ?? a.prix ?? 0), 0);
+    const taux = tauxUsd();
+    const r = Object.assign({}, o, { grammes, facture, fedexUsd, envoiUsd, valeur, cartes: o.enToploader + o.enLot, petit: valeur <= 150,
+      envoi: null, droits: null, tva: null, dossier: null, livraison: null, total: null });
+    if (taux && liste.length) {
+      r.envoi = envoiUsd * taux;
+      /* Facture FedEx de septembre : TVA sur valeur + droits (le transport n'y était pas). */
+      r.droits = r.petit ? E.forfait : valeur * E.droits / 100;
+      r.tva = (valeur + r.droits) * E.tva / 100;
+      const taxes = r.droits + r.tva;
+      r.dossier = taxes > 0 ? Math.max(E.debours, taxes * E.deboursPct / 100) * (1 + E.tva / 100) : 0;
+      r.livraison = taxes + r.dossier;
+      r.total = r.envoi + r.livraison;
+    }
+    return r;
+  }
+  const kg = g => (g / 1000).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' kg';
+  const kgFacture = k => k.toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' kg';
+  const dollars = x => x.toLocaleString('fr-FR', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+  /* Stock à la mailbox, et sa partie cochée dans l'onglet France. */
+  function listesEstimation() {
+    const stock = DATA.tout.filter(a => !a.annule && a.arrive && !a.retourFrance);
+    const ids = new Set([...document.querySelectorAll('.chk-art:checked')].map(c => c.value));
+    return { stock, coches: stock.filter(a => ids.has(a.id)) };
+  }
+  function blocEstimation(liste, coches) {
+    const r = estimer(liste), e = x => x === null ? '…' : eur(x);
+    const detail = [r.enToploader ? pluriel(r.enToploader, 'carte') + ' en toploader' + (r.ouvert ? ' + team bag' : '') : '', r.enveloppes ? pluriel(r.enveloppes, 'enveloppe') + ' ESU' : '',
+      r.enLot ? pluriel(r.enLot, 'carte') + ' de lots, sans protection' : '', liste.length ? 'carton ' + ESTIM.carton + ' g' : '',
+      liste.length && (ESTIM.coef || 1) !== 1 ? 'recalé ×' + String(Math.round(ESTIM.coef * 100) / 100).replace('.', ',') : ''].filter(Boolean).join(' · ');
+    return `<div class="estim" id="estim">
+        <div class="estim-tete"><b>⚖️ ${coches ? 'Envoi des cartes cochées' : 'Si tu renvoies tout le stock'}</b><button class="mini gris" data-estim-reglages="1">⚙️ Régler</button></div>
+        ${!liste.length ? '<div class="meta">Rien à la mailbox pour l\'instant.</div>' : `
+        <div class="estim-poids">≈ ${kg(r.grammes)}<small>facturé ${kgFacture(r.facture)}</small></div>
+        <div class="meta" style="margin:2px 0 0">${detail}</div>
+        <div class="estim-lignes">
+          <span>🚚 Mailbox + FedEx (${dollars(r.envoiUsd)})</span><span>${e(r.envoi)}</span>
+          <span>🏛️ Droits de douane${r.petit ? ' (envoi ≤ 150 €)' : ''}</span><span>${e(r.droits)}</span>
+          <span>🧾 TVA à l'import ${String(ESTIM.tva).replace('.', ',')} %</span><span>${e(r.tva)}</span>
+          <span>📮 Frais de dossier FedEx (TTC)</span><span>${e(r.dossier)}</span>
+          <span class="estim-total">À prévoir en tout</span><span class="estim-total">${e(r.total)}</span>
+        </div>
+        <div class="meta" style="margin:6px 0 0">${r.total !== null ? `À la mailbox ≈ ${eur(r.envoi)} · à la livraison ≈ ${eur(r.livraison)} · ≈ ${eur(r.total / Math.max(1, r.cartes))} par carte · ` : ''}valeur des cartes ${eur(r.valeur)}${TAUX_USD ? '' : ' · taux $ → € en cours…'}</div>`}
+      </div>`;
+  }
+  /* Recalcul en direct quand on coche ou décoche des cartes dans l'onglet France. */
+  function majEstimation() {
+    const bloc = document.getElementById('estim');
+    if (!bloc || !DATA) return;
+    const { stock, coches } = listesEstimation();
+    bloc.outerHTML = blocEstimation(coches.length ? coches : stock, coches.length > 0);
+    const barre = document.getElementById('estim-barre');
+    if (barre) {
+      const r = coches.length ? estimer(coches) : null;
+      barre.textContent = r ? `⚖️ ≈ ${kg(r.grammes)} · ${r.total !== null ? '≈ ' + eur(r.total) + ' à prévoir' : 'FedEx ≈ ' + dollars(r.fedexUsd)}` : '';
+    }
+  }
+
   /* ───── Vue : retour France ───── */
   function vueFrance() {
     const actives = DATA.tout.filter(a => !a.annule);
@@ -1405,6 +1573,7 @@
         <em class="esu-ligne">✉️ ${pluriel(nbEsu, 'enveloppe')} ESU · 📦 ${nbAutres} ${nbAutres > 1 ? 'autres' : 'autre'} colis</em></div>
       <button class="kpi ${ENVOIS_OUVERTS ? 'on' : ''}" data-envois="1"><b>${nbCartes(envoyes)}</b><span>🇫🇷 déjà renvoyées en France</span>
         <em>${ENVOIS_OUVERTS ? '▲ Masquer les envois' : '▼ Voir les envois'}</em></button></div>`;
+    h += blocEstimation(stock, false);
     if (ENVOIS_OUVERTS) h += listeEnvois(envoyes, somme);
 
     h += `<h2>📦 À renvoyer : coche les cartes envoyées</h2>`;
@@ -1415,7 +1584,7 @@
       h += `<label class="meta" for="date-envoi" style="display:block;margin-bottom:4px">Date d'envoi vers la France</label>
         <input type="date" id="date-envoi" value="${isoLocal(Date.now())}" max="${isoLocal(Date.now())}">
         <label class="meta" for="suivi-envoi" style="display:block;margin:10px 0 4px">N° de suivi du colis (facultatif)</label>
-        <input type="search" id="suivi-envoi" placeholder="ex. 876798382390 (FedEx)" autocomplete="off" inputmode="text" style="margin-bottom:0">
+        <input type="search" id="suivi-envoi" placeholder="ex. n° FedEx à 12 chiffres" autocomplete="off" inputmode="text" style="margin-bottom:0">
         <div style="display:flex;gap:8px;margin:10px 0"><button class="mini gris" data-tout-cocher="1">☑︎ Tout cocher</button>
           <button class="mini gris" data-tout-decocher="1">☐ Tout décocher</button></div>`;
       h += Object.keys(parDate).map((d, i) => `<div class="card">
@@ -1424,7 +1593,7 @@
           ${parDate[d].map(a => `<label class="choix"><input type="checkbox" class="chk-art" data-groupe="f${i}" value="${esc(a.id)}">
             <div>${nomCarte(a)}<small>${estEsu(a.tracking) ? '✉️ ESU · ' : ''}${eur(a.prix)}${a.photo ? ' · 📷 ' + esc(a.photo) : ''}</small></div></label>`).join('')}
         </div>`).join('');
-      h += `<div class="barre-action"><button class="btn" id="btn-france" data-france="1" disabled>Coche les cartes envoyées</button></div>`;
+      h += `<div class="barre-action"><div class="estim-barre" id="estim-barre"></div><button class="btn" id="btn-france" data-france="1" disabled>Coche les cartes envoyées</button></div>`;
     }
 
     return h;
@@ -1458,7 +1627,7 @@
           ${suivi ? `<div class="meta trk">🚚 Suivre le colis : ${lienSuivi(suivi)}</div>` : ''}
           <label class="meta" for="suivi-colis" style="display:block;margin:6px 0 4px">${suivi ? 'Modifier le n° de suivi' : '🚚 Ajouter le n° de suivi de ce colis'}</label>
           <div style="display:flex;gap:8px;align-items:center">
-            <input type="search" id="suivi-colis" value="${esc(suivi)}" placeholder="ex. 876798382390 (FedEx)" autocomplete="off" style="margin:0;flex:1;min-width:0">
+            <input type="search" id="suivi-colis" value="${esc(suivi)}" placeholder="ex. n° FedEx à 12 chiffres" autocomplete="off" style="margin:0;flex:1;min-width:0">
             <button class="mini" data-suivi-envoi="${esc(ids)}" data-suivi-actuel="${esc(suivi)}">💾 Enregistrer</button></div>
           ${d && !direct ? (recu
             ? `<div class="recu-fr ok">✅ Colis reçu en France le <b>${dateFr(recu)}</b>
@@ -1661,6 +1830,7 @@
       appeler('setRetourFrance', [ids, ''], b, () => toast('↩︎ Envoi annulé'));
       return;
     }
+    if (ds.estimReglages) { ouvrirEstimation(); return; }
     if (ds.ajout) { ouvrirAjout(); return; }
     if (ds.modifier) { const lot = groupeEdition(ds.modifier); if (lot.length) ouvrirAjout(lot); return; }
     if (ds.suiviManuel) {
@@ -1979,7 +2149,7 @@
   }
   function fermerCycle() {
     $a('cycle').style.display = 'none';
-    if (!['feuille', 'ajout', 'reglages'].some(id => $a(id).style.display === 'block')) $a('voile').style.display = 'none';
+    if (!['feuille', 'ajout', 'reglages', 'estimation'].some(id => $a(id).style.display === 'block')) $a('voile').style.display = 'none';
   }
   $a('cy-jours').addEventListener('click', e => {
     const b = e.target.closest('button[data-jour]');
@@ -1991,6 +2161,108 @@
     setTimeout(() => $a('cy-jours').querySelectorAll('button').forEach(x => { x.disabled = false; }), 15000);
   });
   $a('cy-fermer').addEventListener('click', fermerCycle);
+  /* Feuille « Réglages de l'estimation » : poids, tarif FedEx, taxes. Gardés sur ce téléphone. */
+  const CHAMPS_ESTIM = ['carte', 'sleeve', 'toploader', 'enveloppe', 'carton', 'teambag', 'base', 'pas', 'fraisMailbox', 'assurance', 'tva', 'droits', 'forfait', 'debours'];
+  const ES_RECALAGE = { coef: 1, recale: '' };   /* recalage affiché dans la feuille, enregistré avec le reste */
+  const virgule2 = x => String(Math.round(x * 100) / 100).replace('.', ',');
+  function remplirEstimation(v) {
+    CHAMPS_ESTIM.forEach(k => { $a('es-' + k).value = String(v[k]).replace('.', ','); });
+    $a('es-ouvre').checked = !!v.ouvre;
+    ES_RECALAGE.coef = v.coef || 1; ES_RECALAGE.recale = v.recale || '';
+    majCoefEstimation();
+  }
+  function majCoefEstimation() {
+    $a('es-coef').textContent = ES_RECALAGE.coef === 1 ? 'Pas encore recalé : poids théoriques ci-dessous.'
+      : `Contenu compté ×${virgule2(ES_RECALAGE.coef)} (${ES_RECALAGE.recale}). Scotch, papier bulle, cartes épaisses… sont ainsi inclus.`;
+  }
+  /* Envois passés vers la France (date + n° de suivi), du plus récent au plus ancien. */
+  function envoisPasses() {
+    const groupes = {};
+    DATA.tout.filter(a => !a.annule && a.retourFrance && a.dateRetour && !a.direct)
+      .forEach(a => { const k = a.dateRetour + '|' + (a.suiviRetour || ''); (groupes[k] = groupes[k] || []).push(a); });
+    return Object.keys(groupes).sort().reverse().map(k => ({ cle: k, date: k.split('|')[0], cartes: groupes[k] }));
+  }
+  /* Poids saisi : « 1,53 », « 1,53 kg », « 1530 g » ou « 3 lb 6 oz ». Résultat en grammes. */
+  function lirePoids(txt) {
+    const s = String(txt || '').toLowerCase().replace(/,/g, '.');
+    if (/lb|oz/.test(s)) {
+      const lb = Number((s.match(/([\d.]+)\s*lb/) || [])[1] || 0), oz = Number((s.match(/([\d.]+)\s*oz/) || [])[1] || 0);
+      return lb * 453.592 + oz * 28.3495;
+    }
+    const n = Number(s.replace(/[^\d.]/g, ''));
+    if (!s.trim() || !isFinite(n)) return NaN;
+    return /\d\s*g\b/.test(s) && !/kg/.test(s) ? n : n * 1000;
+  }
+  function lireChampsEstimation(silencieux) {
+    const v = {};
+    for (const k of CHAMPS_ESTIM) {
+      const n = Number(String($a('es-' + k).value).replace(/\s/g, '').replace(',', '.'));
+      if (!isFinite(n) || n < 0 || $a('es-' + k).value.trim() === '') {
+        if (!silencieux) { $a('es-erreur').textContent = 'Un nombre (0 ou plus) dans chaque case.'; $a('es-' + k).focus(); }
+        return null;
+      }
+      v[k] = n;
+    }
+    v.ouvre = $a('es-ouvre').checked;
+    return Object.assign(v, ES_RECALAGE);
+  }
+  /* Envois jusqu'à septembre 2026 : ancienne mailbox, qui ouvrait tous les courriers (toploader + team bag). */
+  const ouvertParDefaut = cle => String(cle || '').split('|')[0] <= '2026-09-30';
+  function majEnvoiEstime() {
+    const env = envoisPasses().find(x => x.cle === $a('es-envoi').value);
+    if (!env) { $a('es-envoi-estime').textContent = ''; return; }
+    const v = lireChampsEstimation(true) || ESTIM, o = poidsObjets(env.cartes, v, $a('es-ouvert').checked);
+    $a('es-envoi-estime').textContent = `Avec les poids ci-dessous, sans recalage : ≈ ${kg(v.carton + o.g)} (${o.ouvert
+      ? pluriel(o.enToploader, 'carte') + ' en toploader + team bag' : pluriel(o.enToploader + o.enLot, 'carte') + ', ' + pluriel(o.enveloppes, 'enveloppe') + ' ESU'}).`;
+  }
+  function ouvrirEstimation() {
+    remplirEstimation(ESTIM);
+    const envois = envoisPasses();
+    $a('es-envoi').innerHTML = envois.length ? envois.map(x => `<option value="${esc(x.cle)}">${dateFr(x.date)} · ${pluriel(nbCartes(x.cartes), 'carte')}</option>`).join('')
+      : '<option value="">Aucun envoi noté pour l\'instant</option>';
+    $a('es-reel').value = '';
+    $a('es-erreur').textContent = '';
+    $a('es-ouvert').checked = ouvertParDefaut($a('es-envoi').value);
+    majEnvoiEstime();
+    $a('voile').style.display = 'block';
+    $a('estimation').style.display = 'block';
+    $a('estimation').scrollTop = 0;
+  }
+  function fermerEstimation() {
+    $a('estimation').style.display = 'none';
+    if (!['feuille', 'ajout', 'reglages', 'cycle'].some(id => $a(id).style.display === 'block')) $a('voile').style.display = 'none';
+  }
+  function enregistrerEstimation(v, message) {
+    ESTIM = Object.assign({}, ESTIM_DEFAUT, v);
+    try { localStorage.setItem(CLE_ESTIM, JSON.stringify(v)); } catch (e) { /* rien */ }
+    afficher(); toast(message);
+  }
+  $a('es-enregistrer').addEventListener('click', () => {
+    $a('es-erreur').textContent = '';
+    const v = lireChampsEstimation(); if (!v) return;
+    fermerEstimation(); enregistrerEstimation(v, '⚖️ Estimation mise à jour');
+  });
+  $a('es-recaler').addEventListener('click', () => {
+    $a('es-erreur').textContent = '';
+    const env = envoisPasses().find(x => x.cle === $a('es-envoi').value);
+    if (!env) { $a('es-erreur').textContent = 'Choisis un envoi passé.'; return; }
+    const reel = lirePoids($a('es-reel').value);
+    if (!(reel > 0)) { $a('es-erreur').textContent = 'Indique le poids réel du colis (ex. 1,53 kg ou 3 lb 6 oz).'; $a('es-reel').focus(); return; }
+    const v = lireChampsEstimation(); if (!v) return;
+    const o = poidsObjets(env.cartes, v, $a('es-ouvert').checked), coef = (reel - v.carton) / o.g;
+    if (!(o.g > 0) || !(coef >= 0.3 && coef <= 6)) { $a('es-erreur').textContent = 'Ce poids est trop loin de l\'estimation : vérifie l\'envoi choisi et le poids du carton.'; return; }
+    ES_RECALAGE.coef = Math.round(coef * 1000) / 1000;
+    ES_RECALAGE.recale = `envoi du ${dateFr(env.date)}, ${kg(reel)}${o.ouvert ? ', courriers ouverts' : ''}`;
+    v.coef = ES_RECALAGE.coef; v.recale = ES_RECALAGE.recale;
+    majCoefEstimation();
+    enregistrerEstimation(v, `⚖️ Poids recalé ×${virgule2(coef)} sur l'envoi du ${dateFr(env.date)}`);
+  });
+  $a('es-envoi').addEventListener('change', () => { $a('es-ouvert').checked = ouvertParDefaut($a('es-envoi').value); majEnvoiEstime(); });
+  $a('es-ouvert').addEventListener('change', majEnvoiEstime);
+  $a('estimation').addEventListener('input', e => { if (e.target.id !== 'es-reel') majEnvoiEstime(); });
+  $a('es-defaut').addEventListener('click', () => { remplirEstimation(ESTIM_DEFAUT); majEnvoiEstime(); });
+  $a('es-fermer').addEventListener('click', fermerEstimation);
+  $a('voile').addEventListener('click', fermerEstimation);
   $a('voile').addEventListener('click', fermerCycle);
   $a('rg-fermer').addEventListener('click', fermerReglages);
   $a('rg-cx-changer').addEventListener('click', () => { fermerReglages(); afficherConnexion(); });
