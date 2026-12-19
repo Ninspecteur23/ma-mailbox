@@ -1,0 +1,2037 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ma Mailbox</title>
+<!-- App installable : écran d'accueil de l'iPhone, plein écran, icône. Ignoré quand la page tourne dans Apps Script. -->
+<meta name="theme-color" content="#f4f6fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f141f" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Ma Mailbox">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icone-180.png">
+<link rel="icon" type="image/png" href="icone-192.png">
+<style>
+  :root {
+    --bg: #f4f6fa; --card: #ffffff; --ink: #172033; --muted: #66718a; --line: #e4e8f0;
+    --blue: #2563eb; --blue-soft: #e8efff; --green: #16a34a; --green-soft: #dcfce7;
+    --orange: #ea580c; --orange-soft: #fff4e8; --red: #dc2626; --red-soft: #fee2e2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f141f; --card: #182030; --ink: #e8ecf4; --muted: #9aa5bc; --line: #263045;
+      --blue: #6b9bff; --blue-soft: #1d2b4a; --green: #4ade80; --green-soft: #15301f;
+      --orange: #fb923c; --orange-soft: #3a2414; --red: #f87171; --red-soft: #3b1818;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+  /* En-tête clair, sans bandeau : il se fond dans le fond de page et reste visible en haut quand on fait défiler. */
+  header { position: sticky; top: 0; z-index: 5; padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+           background: color-mix(in srgb, var(--bg) 82%, transparent); -webkit-backdrop-filter: saturate(1.6) blur(14px); backdrop-filter: saturate(1.6) blur(14px);
+           border-bottom: 1px solid transparent; transition: border-color .2s; }
+  body.defile header { border-bottom-color: var(--line); }
+  .entete { display: flex; align-items: center; gap: 10px; max-width: 640px; margin: 0 auto; }
+  .entete .logo { width: 40px; height: 40px; flex: none; border-radius: 13px; display: grid; place-items: center; font-size: 21px;
+                  background: linear-gradient(140deg, #3b82f6, #1d4ed8); box-shadow: 0 4px 12px rgba(37,99,235,.35); }
+  .entete .titre { flex: 1; min-width: 0; }
+  header h1 { margin: 0; font-size: 21px; font-weight: 800; letter-spacing: -.02em; color: var(--ink); }
+  header p { margin: 1px 0 0; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .refresh { flex: none; display: grid; place-items: center; min-width: 40px; height: 40px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--line);
+             background: var(--card); color: var(--ink); font: inherit; font-size: 13px; font-weight: 700; box-shadow: 0 1px 2px rgba(23,32,51,.06); }
+  .refresh:active { transform: scale(.96); }
+  .refresh:disabled { opacity: .6; }
+  /* Accueil (En attente) : la carte principale porte la couleur. */
+  .hero { position: relative; overflow: hidden; margin: 2px 0 14px; padding: 18px; border-radius: 22px; color: #fff;
+          background: radial-gradient(120% 120% at 100% 0%, rgba(147,197,253,.45) 0%, rgba(147,197,253,0) 50%), linear-gradient(145deg, #1e3a8a 0%, #1d4ed8 55%, #3b82f6 100%);
+          box-shadow: 0 14px 30px rgba(29,78,216,.28); }
+  .hero::after { content: ""; position: absolute; right: -50px; bottom: -80px; width: 200px; height: 200px; border-radius: 50%;
+                 background: rgba(255,255,255,.08); pointer-events: none; }
+  .hero > * { position: relative; z-index: 1; }
+  .hero-haut { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .hero-lbl { display: block; font-size: 11.5px; font-weight: 700; color: rgba(255,255,255,.75); text-transform: uppercase; letter-spacing: .07em; }
+  .hero-num { display: block; font-size: 44px; line-height: 1.05; font-weight: 800; letter-spacing: -.03em; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .hero-num small { font-size: 15px; font-weight: 600; color: rgba(255,255,255,.75); letter-spacing: 0; margin-left: 5px; }
+  .hero-montant { display: inline-block; margin-top: 8px; font-size: 13px; font-weight: 700; color: #fff; background: rgba(255,255,255,.16);
+                  box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); border-radius: 99px; padding: 4px 11px; }
+  .hero-ico { flex: none; width: 50px; height: 50px; border-radius: 16px; display: grid; place-items: center; font-size: 25px;
+              background: rgba(255,255,255,.16); box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); }
+  .hero-cycle { margin-top: 14px; padding: 11px 12px 12px; border-radius: 16px; background: rgba(255,255,255,.12); box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }
+  .hc-haut { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; font-weight: 600; color: rgba(255,255,255,.8); }
+  .hc-chiffres { display: grid; grid-template-columns: 1.2fr .8fr 1.3fr; gap: 6px; margin-top: 6px; align-items: end; }
+  .hc-chiffres b { display: block; font-size: 20px; font-weight: 800; letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .hc-chiffres small { display: block; font-size: 11px; color: rgba(255,255,255,.75); white-space: nowrap; }
+  .hc-ecart { text-align: right; }
+  .hc-ecart b { font-size: 14px; }
+  .hc-barre { height: 5px; border-radius: 99px; background: rgba(255,255,255,.2); margin-top: 9px; overflow: hidden; }
+  .hc-barre div { height: 100%; border-radius: 99px; background: #fff; }
+  .hero-stats { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.2); }
+  .hero-stats div { min-width: 0; padding: 0 6px; border-left: 1px solid rgba(255,255,255,.2); }
+  .hero-stats div:first-child { border-left: 0; padding-left: 0; }
+  .hero-stats b { display: block; font-size: 19px; font-variant-numeric: tabular-nums; }
+  .hero-stats span { display: block; font-size: 11px; line-height: 1.25; color: rgba(255,255,255,.75); }
+  .hero-stats .alerte b { color: #fecaca; }
+  .segments { display: grid; grid-template-columns: 1fr .9fr 1.25fr; gap: 4px; padding: 4px; margin-bottom: 12px; border-radius: 14px;
+              background: var(--line); }
+  .segments button { min-width: 0; border: 0; border-radius: 11px; background: none; color: var(--muted); font: inherit; font-size: 12.5px;
+                     font-weight: 600; padding: 8px 2px; min-height: 44px; line-height: 1.2; white-space: nowrap; }
+  .segments button em { display: inline-block; font-style: normal; font-size: 11px; font-weight: 700; margin-left: 3px; padding: 0 6px;
+                        border-radius: 99px; background: rgba(0,0,0,.08); color: inherit; }
+  .segments button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(23,32,51,.15); }
+  .segments button[data-filtre-attente=direct].on { color: var(--blue); }
+  .segments button[data-filtre-attente=direct].on em { background: var(--blue-soft); }
+  .segments button[data-filtre-attente=rembourse].on { color: var(--orange); }
+  .segments button[data-filtre-attente=rembourse].on em { background: var(--orange-soft); }
+  .segments button.zero { opacity: .55; }
+  .intro-filtre { font-size: 12.5px; color: var(--muted); margin: -2px 2px 12px; }
+  .colis-tete-ligne { display: flex; align-items: center; gap: 10px; }
+  .colis-ico { flex: none; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; font-size: 17px; background: var(--blue-soft); }
+  .card.rembourse .colis-ico { background: rgba(234,88,12,.14); }
+  .card.direct .colis-ico { background: rgba(37,99,235,.14); }
+  .colis-tete-ligne .trk { flex: 1; min-width: 0; }
+  .plus { position: relative; flex: none; }
+  .plus summary { list-style: none; cursor: pointer; width: 40px; height: 36px; border-radius: 99px; border: 1px solid var(--line);
+                  display: grid; place-items: center; font-size: 18px; font-weight: 700; color: var(--muted); background: var(--card); }
+  .plus summary::-webkit-details-marker { display: none; }
+  .plus[open] summary { background: var(--blue-soft); color: var(--blue); border-color: transparent; }
+  .plus .menu { position: absolute; right: 0; top: 42px; z-index: 5; min-width: 250px; white-space: nowrap; padding: 6px; border-radius: 14px;
+                background: var(--card); border: 1px solid var(--line); box-shadow: 0 12px 30px rgba(23,32,51,.18); }
+  .plus .menu button { display: flex; width: 100%; align-items: center; gap: 8px; border: 0; background: none; text-align: left;
+                       font: inherit; font-size: 14px; font-weight: 600; padding: 10px; border-radius: 10px; color: var(--ink); }
+  .plus .menu button:active { background: var(--bg); }
+  .plus .menu .rouge { color: var(--red); } .plus .menu .orange { color: var(--orange); } .plus .menu .bleu { color: var(--blue); } .plus .menu .gris { color: var(--muted); }
+  .actions.ligne-act { flex-direction: row; align-items: center; }
+  .colis-pied { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; padding-top: 8px;
+                border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+  .colis-pied b { color: var(--ink); font-size: 15px; font-variant-numeric: tabular-nums; }
+  .total-paye { flex: none; text-align: right; line-height: 1.15; }
+  .total-paye small { display: block; font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .prix-detail { font-variant-numeric: tabular-nums; }
+  .prix-detail b { color: var(--ink); font-weight: 700; }
+  .prix-detail .frais { color: var(--muted); }
+  main { padding: 14px 16px; max-width: 640px; margin: 0 auto; }
+  .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 18px; }
+  .kpi { background: var(--card); border-radius: 14px; padding: 12px; border: 1px solid var(--line); min-width: 0; }
+  .kpi b { display: block; font-size: 21px; font-variant-numeric: tabular-nums; }
+  .kpi span { font-size: 12px; color: var(--muted); }
+  .kpi.alerte b { color: var(--red); }
+  .cycle-reglage { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 12.5px; color: var(--muted); margin: 0 0 12px; }
+  .cycle-reglage select { font: inherit; font-size: 14px; font-weight: 700; color: var(--blue); padding: 4px 8px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--card); }
+  .esu-ligne { display: block; font-style: normal; font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+  button.kpi { font: inherit; color: inherit; text-align: left; cursor: pointer; width: 100%; }
+  button.kpi.on { border-color: var(--blue, #2563eb); box-shadow: 0 0 0 1px var(--blue, #2563eb) inset; }
+  button.kpi em { display: block; font-style: normal; font-size: 11px; color: var(--blue, #2563eb); margin-top: 2px; }
+  .envoi-tete { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+  .envoi-tete > div { flex: 1; min-width: 0; }
+  .envoi-tete small { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
+  .envoi-tete .chev { font-size: 18px; color: var(--muted); transition: transform .15s; }
+  .envoi-tete.ouvert .chev { transform: rotate(90deg); }
+  .envoi-corps { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
+  .filtre-colis { position: sticky; top: calc(64px + env(safe-area-inset-top)); z-index: 3; background: var(--bg); padding: 10px 0 6px; margin-bottom: 6px; }
+  .filtre-colis input { margin: 0; font-size: 17px; letter-spacing: .04em; }
+  .filtre-colis .meta { margin: 6px 2px 0; }
+  .sep-coches { margin: 20px 0 10px; padding-top: 14px; border-top: 2px dashed var(--line); color: var(--green); }
+  .colis-photo.deja { opacity: .6; }
+  .colis-photo.deja label.choix:not(.colis-tete) { display: none; }
+  .compteur { text-align: center; font-size: 13px; color: var(--muted); padding: 2px 0 6px; }
+  .compteur b { display: inline-block; min-width: 30px; padding: 2px 9px; margin-right: 2px; border-radius: 99px; font-size: 16px;
+                background: var(--line); color: var(--ink); font-variant-numeric: tabular-nums; }
+  .compteur.actif b { background: var(--green); color: #fff; }
+  .recu-fr { margin-top: 10px; padding: 10px; border-radius: 12px; background: var(--bg); }
+  .recu-fr.ok { background: var(--green-soft); color: var(--green); font-size: 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 18px 0 10px; }
+  h2:first-child { margin-top: 6px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 13px 14px; margin-bottom: 10px;
+          box-shadow: 0 1px 2px rgba(23,32,51,.04), 0 4px 14px rgba(23,32,51,.05); }
+  @media (prefers-color-scheme: dark) { .card { box-shadow: none; } .hero { box-shadow: none; } .entete .logo { box-shadow: none; } .segments button em { background: rgba(255,255,255,.1); } }
+  .card .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .trk { font-family: ui-monospace, Menlo, monospace; font-size: 13px; word-break: break-all; }
+  a { color: var(--blue); text-decoration: none; }
+  .badge { flex: none; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 99px;
+           background: var(--blue-soft); color: var(--blue); }
+  .badge.orange { background: var(--orange-soft); color: var(--orange); }
+  .badge.rouge { background: var(--red-soft); color: var(--red); }
+  .badge.vert { background: var(--green-soft); color: var(--green); }
+  ul { list-style: none; margin: 8px 0 0; padding: 0; }
+  li { padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  li small { display: block; color: var(--muted); font-size: 12px; }
+  li.ligne { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .actions { display: flex; flex-direction: column; gap: 6px; flex: none; }
+  .meta { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .btn { display: block; width: 100%; margin-top: 10px; padding: 13px; min-height: 48px; border: 0; border-radius: 12px;
+         background: var(--green); color: #fff; font: inherit; font-weight: 700; font-size: 15px; }
+  .btn.second { background: var(--blue-soft); color: var(--blue); }
+  .btn:disabled { opacity: .5; }
+  .mini { border: 1px solid var(--line); background: var(--card); color: var(--green); border-radius: 99px;
+          padding: 6px 12px; min-height: 36px; font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .mini.gris { color: var(--muted); }
+  .mini.rouge { color: var(--red); }
+  .mini.orange { color: var(--orange); }
+  .card.rembourse { background: var(--orange-soft); border: 2px solid var(--orange); }
+  .card.rembourse .btn { background: var(--orange); }
+  .card.direct { background: #eef4ff; border: 2px solid #2563eb; }
+  .card.direct .btn { background: #2563eb; }
+  .mini.bleu { color: #2563eb; }
+  @media (prefers-color-scheme: dark) { .card.direct { background: #172554; border-color: #3b82f6; } .mini.bleu { color: #93c5fd; } }
+  .photo-ok { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+  .photo-ok img { width: 56px; height: 56px; object-fit: cover; border-radius: 10px; background: var(--line); }
+  .photo-ok.selection { background: var(--green-soft); border: 2px solid var(--green); border-radius: 14px; padding: 8px; }
+  .photo-ok.selection b { color: var(--green); }
+  input[type=search] { width: 100%; padding: 12px 14px; font-size: 16px; border-radius: 12px;
+                       border: 1px solid var(--line); background: var(--card); color: var(--ink); margin-bottom: 12px; }
+  .vide, .chargement { text-align: center; color: var(--muted); padding: 40px 0; }
+  nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; background: var(--card); z-index: 4;
+        border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+  nav button { position: relative; flex: 1; min-width: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 10.5px;
+               padding: 10px 0 12px; min-height: 56px; }
+  nav button i { display: block; font-style: normal; font-size: 20px; }
+  nav button.on { color: var(--blue); font-weight: 600; }
+  nav button i { width: 44px; height: 26px; margin: 0 auto 2px; display: grid; place-items: center; border-radius: 99px; transition: background .15s; }
+  nav button.on i { background: var(--blue-soft); }
+  nav button b { position: absolute; margin: -4px 0 0 -2px; background: var(--red); color: #fff; font-size: 10px;
+                 border-radius: 99px; padding: 1px 5px; }
+  nav button b:empty { display: none; }
+  /* Onglet Photos */
+  .galerie { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .galerie button { position: relative; border: 3px solid transparent; padding: 0; border-radius: 12px; overflow: hidden;
+                    background: var(--line); aspect-ratio: 1; }
+  .galerie button.nouvelle { border-color: var(--green); }
+  .galerie img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .galerie span { position: absolute; left: 0; right: 0; bottom: 0; font-size: 11px; background: rgba(0,0,0,.6); color: #fff; padding: 3px 4px; text-align: left; }
+  .galerie i { position: absolute; top: 4px; right: 4px; font-style: normal; font-size: 10px; font-weight: 700;
+               background: var(--green); color: #fff; border-radius: 99px; padding: 2px 6px; }
+  .grande { width: 100%; border-radius: 14px; display: block; background: var(--line); min-height: 200px; cursor: zoom-in; }
+  .cadre-grande { position: relative; }
+  .cadre-grande .loupe { position: absolute; right: 10px; bottom: 10px; background: rgba(0,0,0,.6); color: #fff; font-size: 12px;
+    padding: 5px 9px; border-radius: 99px; pointer-events: none; }
+  #zoom { position: fixed; inset: 0; z-index: 60; background: #000; display: none; touch-action: none; overflow: hidden;
+    -webkit-user-select: none; user-select: none; }
+  #zoom img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain; transform-origin: 0 0;
+    will-change: transform; -webkit-user-drag: none; }
+  #zoom .zbarre { position: absolute; left: 0; right: 0; top: 0; display: flex; gap: 8px; align-items: center;
+    padding: calc(env(safe-area-inset-top) + 10px) 12px 10px; background: linear-gradient(rgba(0,0,0,.75), rgba(0,0,0,0)); color: #fff; }
+  #zoom .zbarre span { flex: 1; font-size: 12px; opacity: .85; min-width: 0; }
+  #zoom .zbarre button, #zoom .zbarre a { background: rgba(255,255,255,.18); color: #fff; border: 0; border-radius: 99px;
+    padding: 8px 12px; font: inherit; font-size: 14px; text-decoration: none; }
+  #zoom .etat { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 18px); transform: translateX(-50%);
+    background: rgba(0,0,0,.6); color: #fff; font-size: 12px; padding: 6px 12px; border-radius: 99px; white-space: nowrap; }
+  .retour { border: 0; background: none; color: var(--blue); font: inherit; font-weight: 600; padding: 4px 0 10px; }
+  label.choix { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  label.choix:first-of-type { border-top: 0; }
+  label.choix input { width: 22px; height: 22px; flex: none; margin-top: 1px; }
+  label.choix small { display: block; color: var(--muted); font-size: 12px; }
+  .colis-tete { font-weight: 700; }
+  .barre-action { position: sticky; bottom: calc(64px + env(safe-area-inset-bottom)); padding: 8px 0; background: var(--bg); }
+  input[type=date] { width: 100%; padding: 11px 12px; font-size: 16px; border-radius: 12px; border: 1px solid var(--line);
+                     background: var(--card); color: var(--ink); }
+  #toast { position: fixed; left: 16px; right: 16px; bottom: calc(72px + env(safe-area-inset-bottom)); z-index: 6;
+           background: var(--ink); color: var(--bg); padding: 12px 14px; border-radius: 12px; font-size: 14px;
+           display: none; align-items: center; justify-content: space-between; gap: 10px; }
+  #toast button { background: none; border: 0; color: #8fb2ff; font: inherit; font-weight: 700; white-space: nowrap; }
+  /* Feuille « Ajouter un achat » (hors eBay) */
+  #ajout { position: fixed; left: 0; right: 0; bottom: 0; z-index: 8; background: var(--bg); display: none;
+           border-radius: 18px 18px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+           max-height: 92vh; overflow-y: auto; }
+  #ajout h3 { margin: 0 0 4px; font-size: 17px; }
+  .champ { display: block; margin-top: 10px; font-size: 12px; color: var(--muted); font-weight: 600; }
+  .champ input, .champ select, .aj-carte input { display: block; width: 100%; margin-top: 4px; padding: 11px 12px; font: inherit; font-size: 16px;
+    border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--ink); -webkit-appearance: none; appearance: none; }
+  .deux { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .aj-sources { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .aj-sources button { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 99px;
+    padding: 8px 12px; font: inherit; font-size: 13px; }
+  .aj-sources button.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .aj-carte { display: grid; grid-template-columns: 1fr 86px 54px 32px; gap: 6px; align-items: center; margin-top: 8px; }
+  .aj-carte input { margin-top: 0; padding: 10px 8px; }
+  .aj-carte button { border: 0; background: none; color: var(--red); font-size: 18px; padding: 0; }
+  .aj-entetes { display: grid; grid-template-columns: 1fr 86px 54px 32px; gap: 6px; margin-top: 12px; font-size: 11px; color: var(--muted); font-weight: 600; }
+  .aj-total { margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--blue-soft); color: var(--blue); font-size: 14px; }
+  .aj-total b { font-size: 16px; }
+  #aj-erreur { color: var(--red); font-size: 13px; margin-top: 8px; }
+  #aj-erreur:empty { display: none; }
+  .btn-ajout { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin: 0 0 12px; padding: 10px;
+    border: 1px dashed var(--blue); border-radius: 12px; background: transparent; color: var(--blue); font: inherit; font-size: 14px; font-weight: 600; }
+  /* Feuille Réglages */
+  #reglages { position: fixed; left: 0; right: 0; bottom: 0; z-index: 8; background: var(--bg); display: none;
+              border-radius: 18px 18px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); max-height: 92vh; overflow-y: auto; }
+  #reglages h3 { margin: 0 0 4px; font-size: 17px; }
+  .rg-bloc { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-top: 12px; }
+  #rg-erreur { color: var(--red); font-size: 13px; margin-top: 8px; }
+  #rg-erreur:empty { display: none; }
+  /* Écran de connexion de l'app installable (URL du script + clé) */
+  .cx h3 { margin: 0 0 6px; font-size: 17px; }
+  .cx textarea { display: block; width: 100%; margin-top: 12px; padding: 11px 12px; font: 16px/1.35 ui-monospace, Menlo, monospace;
+    border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); resize: vertical; word-break: break-all; }
+  .cx-detecte { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .cx-erreur { color: var(--red); font-size: 13.5px; margin-top: 10px; }
+  .cx-erreur:empty { display: none; }
+  .cx ol { margin: 8px 0 0; padding-left: 20px; font-size: 13px; color: var(--muted); }
+  .cx ol li { border: 0; padding: 3px 0; font-size: 13px; }
+  /* Feuille photo */
+  #voile { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 7; display: none; }
+  #feuille { position: fixed; left: 0; right: 0; bottom: 0; z-index: 8; background: var(--bg); display: none;
+             border-radius: 18px 18px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+             max-height: 85vh; overflow-y: auto; }
+  #feuille h3 { margin: 0 0 4px; font-size: 17px; }
+  .grille { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+  .grille button { border: 2px solid transparent; padding: 0; border-radius: 10px; overflow: hidden; background: var(--line);
+                   aspect-ratio: 1; position: relative; }
+  .grille img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .grille span { position: absolute; left: 0; right: 0; bottom: 0; font-size: 10px; background: rgba(0,0,0,.55); color: #fff; padding: 2px; }
+  input[type=file] { display: none; }
+  /* Stats */
+  .chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 12px; }
+  .chips button { flex: none; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 99px;
+                  padding: 8px 12px; font: inherit; font-size: 13px; }
+  .chips button.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .barres { display: flex; align-items: flex-end; gap: 4px; height: 150px; padding-top: 18px; }
+  .barre { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; min-width: 0; }
+  .barre div { width: 100%; background: var(--blue); border-radius: 4px 4px 0 0; min-height: 2px; }
+  .barre.creux div { background: var(--line); }
+  .barre em { font-style: normal; font-size: 9px; color: var(--muted); margin-bottom: 2px; white-space: nowrap; }
+  .barre small { font-size: 10px; color: var(--muted); margin-top: 4px; }
+  .legende { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .legende i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .legende i.ligne-l { height: 3px; width: 14px; vertical-align: 3px; }
+  details ul { margin-top: 4px; }
+  .hbar { margin: 8px 0; font-size: 13px; }
+  .hbar .l { display: flex; justify-content: space-between; gap: 8px; }
+  .hbar .l span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hbar .p { height: 8px; background: var(--line); border-radius: 99px; margin-top: 4px; overflow: hidden; }
+  .hbar .p div { height: 100%; background: var(--blue); border-radius: 99px; }
+</style>
+</head>
+<body class="accueil">
+<header>
+  <div class="entete">
+    <div class="logo">📦</div>
+    <div class="titre"><h1>Ma Mailbox</h1><p id="maj">Chargement…</p></div>
+    <button class="refresh" id="btn-ebay" onclick="synchroEbay()">🛒 eBay</button>
+    <button class="refresh" id="btn-reglages" style="display:none" aria-label="Réglages">⚙️</button>
+    <button class="refresh" onclick="charger()" aria-label="Actualiser">↻</button>
+  </div>
+</header>
+<main id="vue"><div class="chargement">Chargement des données…</div></main>
+
+<div id="toast"><span id="toast-txt"></span><button id="toast-action"></button></div>
+
+<div id="voile"></div>
+<div id="zoom" aria-modal="true" role="dialog">
+  <img id="zoom-img" alt="">
+  <div class="zbarre"><button id="zoom-fermer" aria-label="Fermer">✕</button><span id="zoom-titre"></span>
+    <button id="zoom-moins" aria-label="Dézoomer">−</button><button id="zoom-plus" aria-label="Zoomer">+</button>
+    <a id="zoom-drive" target="_blank" rel="noopener">Drive</a></div>
+  <div class="etat" id="zoom-etat"></div>
+</div>
+<div id="feuille">
+  <h3>📷 Photo du colis</h3>
+  <div class="meta" id="feuille-info"></div>
+  <h2>Photos du dossier (plus récentes d’abord)</h2>
+  <div class="grille" id="grille"></div>
+  <button class="btn second" id="btn-sans-photo" style="display:none">Retirer la photo</button>
+  <button class="btn second" id="btn-fermer">Fermer</button>
+</div>
+
+<div id="ajout" role="dialog" aria-modal="true">
+  <h3 id="aj-titre">➕ Achat hors eBay</h3>
+  <div class="meta" id="aj-intro">SportLots, COMC… Une ligne par carte ; le port et les taxes du colis sont répartis entre elles.</div>
+  <span class="champ">Site</span>
+  <div class="aj-sources" id="aj-sources"></div>
+  <label class="champ" id="aj-autre-l" style="display:none">Nom du site<input id="aj-autre" autocomplete="off"></label>
+  <div class="deux">
+    <label class="champ">Date d'achat<input type="date" id="aj-date"></label>
+    <label class="champ">Devise<select id="aj-devise"><option>USD</option><option>EUR</option><option>GBP</option><option>CAD</option></select></label>
+  </div>
+  <div class="deux">
+    <label class="champ">N° de commande<input id="aj-commande" autocomplete="off"></label>
+    <label class="champ">Vendeur<input id="aj-vendeur" autocomplete="off"></label>
+  </div>
+  <label class="champ">N° de suivi du colis <small style="font-weight:400">(ajoutable plus tard)</small><input id="aj-tracking" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+  <div class="aj-entetes"><span>Carte</span><span>Prix unit.</span><span>Qté</span><span></span></div>
+  <div id="aj-cartes"></div>
+  <button class="btn-ajout" id="aj-plus" style="margin-top:8px">＋ Une autre carte</button>
+  <div class="deux">
+    <label class="champ">Port du colis<input id="aj-port" inputmode="decimal" placeholder="0"></label>
+    <label class="champ">Taxes<input id="aj-taxes" inputmode="decimal" placeholder="0"></label>
+  </div>
+  <label class="choix" id="aj-direct-l" style="margin-top:8px"><input type="checkbox" id="aj-direct"><span>🇫🇷 Livré directement en France<small>Sans passer par la mailbox</small></span></label>
+  <div class="aj-total" id="aj-total"></div>
+  <div id="aj-erreur"></div>
+  <button class="btn" id="aj-valider">Enregistrer</button>
+  <button class="btn second" id="aj-fermer">Annuler</button>
+</div>
+
+<div id="reglages" role="dialog" aria-modal="true">
+  <h3>⚙️ Réglages</h3>
+  <div class="meta" id="rg-intro"></div>
+  <div class="rg-bloc" id="rg-connexion" style="display:none">
+    <b>🔐 Connexion à ton script</b>
+    <div class="meta" id="rg-cx-etat"></div>
+    <button class="btn second" id="rg-cx-changer">Changer l'URL ou la clé</button>
+    <button class="mini gris" id="rg-cx-oublier" style="margin-top:10px">Déconnecter ce téléphone</button>
+  </div>
+  <div class="rg-bloc" id="rg-bloc-dossier">
+    <b>📁 Dossier des photos de ta mailbox</b>
+    <div class="meta" id="rg-dossier-etat"></div>
+    <label class="champ">Lien du dossier Google Drive<input id="rg-lien" placeholder="Colle ici le lien du dossier" autocomplete="off" spellcheck="false"></label>
+    <div class="meta">Sur Google Drive : ⋮ à côté du dossier → Partager → Copier le lien.</div>
+    <button class="btn" id="rg-enregistrer">Enregistrer le dossier</button>
+  </div>
+  <div class="rg-bloc" id="rg-bloc-notif">
+    <b>🔔 Mail quand un colis est photographié</b>
+    <div class="meta" id="rg-notif-etat"></div>
+    <button class="btn second" id="rg-notif"></button>
+  </div>
+  <div id="rg-erreur"></div>
+  <button class="btn second" id="rg-fermer">Fermer</button>
+</div>
+
+<nav>
+  <button data-vue="attente" class="on"><i>🚚</i>En attente</button>
+  <button data-vue="photos"><i>📷</i>Photos<b id="nb-photos"></b></button>
+  <button data-vue="recus"><i>✅</i>Reçus</button>
+  <button data-vue="france"><i>🇫🇷</i>France</button>
+  <button data-vue="stats"><i>📊</i>Stats</button>
+  <button data-vue="recherche"><i>🔎</i>Recherche</button>
+</nav>
+
+<script>
+  /* ───── App installable : la page hors d'Apps Script ─────
+   * Dans Apps Script, google.script.run existe et rien ne change.
+   * Hébergée ailleurs (GitHub Pages), la page parle au déploiement « API » du script : mêmes appels
+   * (withSuccessHandler / withFailureHandler), mais par fetch, avec la clé secrète.
+   * L'URL et la clé sont saisies une fois et gardées sur ce téléphone : la page elle-même n'en contient aucune. */
+  const AUTONOME = !(window.google && google.script && google.script.run);
+  const CLE_API = 'mb_api', CACHE_DONNEES = 'mb-donnees', ADRESSE_ETAT = 'etat-donnees.json';
+  let API = null, ETAT_SAUVE = null;
+  try { API = JSON.parse(localStorage.getItem(CLE_API) || 'null'); } catch (e) { API = null; }
+  if (!API || !API.url || !API.cle) API = null;
+
+  /* Traduit une réponse qui n'est pas du JSON (page Google) en explication claire. */
+  function diagnosticApi(texte) {
+    const t = String(texte || '');
+    if (/accounts\.google|ServiceLogin|Sign in|Se connecter/i.test(t))
+      return 'Google demande une connexion : dans Apps Script, le déploiement « API » doit avoir « Qui a accès : Tout le monde ».';
+    if (/doPost/.test(t))
+      return 'La version déployée du script n\'a pas encore l\'API : Gérer les déploiements → ✏️ (déploiement « API ») → Nouvelle version.';
+    if (/unable to open|impossible d.ouvrir|not found|introuvable/i.test(t))
+      return 'URL introuvable : vérifie l\'URL du déploiement « API » (⚙️ → Changer l\'URL ou la clé).';
+    return 'Réponse inattendue du script. Réessaie dans un instant.';
+  }
+
+  /* Appel d'une fonction du script : renvoie une promesse (résultat, ou Error avec .code). */
+  function appelApi(fn, args, conf) {
+    const c = conf || API;
+    if (!c) return Promise.reject(Object.assign(new Error('App pas encore connectée à ton script : touche ⚙️.'), { code: 'config' }));
+    const ctrl = window.AbortController ? new AbortController() : null;
+    const minuteur = setTimeout(() => { if (ctrl) ctrl.abort(); }, 120000);
+    return fetch(c.url, {
+      method: 'POST', body: JSON.stringify({ cle: c.cle, fn: fn, args: args || [] }),
+      redirect: 'follow', credentials: 'omit', cache: 'no-store', signal: ctrl ? ctrl.signal : undefined
+    }).then(r => r.text(), () => {
+      throw Object.assign(new Error(navigator.onLine === false ? 'Pas de connexion Internet.' : 'Le script ne répond pas (réseau). Réessaie dans un instant.'), { code: 'reseau' });
+    }).then(texte => {
+      clearTimeout(minuteur);
+      let rep = null;
+      try { rep = JSON.parse(texte); } catch (e) { rep = null; }
+      if (!rep || typeof rep !== 'object') throw Object.assign(new Error(diagnosticApi(texte)), { code: 'reponse' });
+      if (!rep.ok) throw Object.assign(new Error(rep.erreur || 'Erreur inconnue du script.'), { code: rep.code || '' });
+      return rep.r;
+    }, e => { clearTimeout(minuteur); throw e; });
+  }
+
+  /* google.script.run de remplacement : même écriture qu'avant, donc le reste de la page est inchangé.
+     Comme l'original, un résultat null arrive en undefined. */
+  if (AUTONOME) {
+    const coureur = h => new Proxy({}, {
+      get: (cible, nom) => {
+        if (nom === 'withSuccessHandler') return f => coureur(Object.assign({}, h, { ok: f }));
+        if (nom === 'withFailureHandler') return f => coureur(Object.assign({}, h, { ko: f }));
+        if (nom === 'withUserObject') return o => coureur(Object.assign({}, h, { objet: o }));
+        return (...args) => {
+          appelApi(String(nom), args).then(
+            r => { if (h.ok) h.ok(r === null ? undefined : r, h.objet); },
+            e => { if (h.ko) h.ko(e, h.objet); else console.error(e); });
+        };
+      }
+    });
+    window.google = { script: { get run() { return coureur({}); } } };
+  }
+
+  /* Dernier état reçu du script, gardé sur le téléphone pour un démarrage instantané. */
+  function sauverEtat(d) {
+    if (!AUTONOME || !d || !window.caches || !API) return;
+    caches.open(CACHE_DONNEES)
+      .then(c => c.put(ADRESSE_ETAT, new Response(JSON.stringify({ url: API.url, d: d }), { headers: { 'Content-Type': 'application/json' } })))
+      .catch(() => { /* stockage plein ou indisponible : tant pis, le prochain démarrage attendra le script */ });
+  }
+  function lireEtat() {
+    if (!AUTONOME || !window.caches || !API) return Promise.resolve(null);
+    return caches.open(CACHE_DONNEES)
+      .then(c => c.match(ADRESSE_ETAT))
+      .then(r => r ? r.json() : null)
+      .then(e => (e && e.d && e.url === API.url) ? e.d : null)
+      .catch(() => null);
+  }
+  function oublierEtat() {
+    if (window.caches) caches.delete(CACHE_DONNEES).catch(() => { /* rien */ });
+  }
+
+  /* Repère l'URL du déploiement et la clé dans un texte collé (dans n'importe quel ordre). */
+  function lireConnexionTexte(texte) {
+    const t = String(texte || '');
+    const mu = /https:\/\/script\.google\.com\/(?:a\/macros\/[^\/\s]+|macros)\/s\/[A-Za-z0-9_-]+\/exec/.exec(t);
+    const reste = mu ? t.replace(mu[0], ' ') : t;
+    const mc = /(?:^|[^0-9a-zA-Z])([0-9a-fA-F]{32})(?![0-9a-zA-Z])/.exec(reste);
+    return { url: mu ? mu[0] : '', cle: mc ? mc[1].toLowerCase() : '' };
+  }
+  const urlCourte = u => String(u || '').replace(/^https:\/\/script\.google\.com\/(?:a\/macros\/[^\/]+|macros)\/s\/(.{6}).*(.{6})\/exec$/, '…/s/$1…$2/exec');
+
+  /* Écran de connexion : premier lancement, clé refusée, ou « Changer l'URL ou la clé » dans ⚙️. */
+  function afficherConnexion(message) {
+    document.getElementById('maj').textContent = 'Connexion à ton script';
+    document.getElementById('vue').innerHTML = `<div class="card cx">
+        <h3>🔐 Connecter l'app à ton script</h3>
+        <div class="meta" style="margin:0">Colle ici l'<b>URL du déploiement « API »</b> (elle finit par /exec) et ta <b>clé secrète</b> :
+          les deux d'un coup, dans n'importe quel ordre.</div>
+        <ol><li>URL : Apps Script → Déployer → Gérer les déploiements → « API app installable ».</li>
+          <li>Clé : dans l'éditeur, lance <b>creerCleApi</b> : le journal l'affiche.</li></ol>
+        <textarea id="cx-texte" rows="5" placeholder="https:…/exec&#10;clé de 32 caractères" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
+        <div class="cx-detecte" id="cx-detecte"></div>
+        <div class="cx-erreur" id="cx-erreur">${esc(message || '')}</div>
+        <button class="btn" id="cx-valider" disabled>Connecter</button>
+        <div class="meta">L'URL et la clé restent sur ce téléphone uniquement. Elles ne sont jamais envoyées ailleurs qu'à ton script.</div>
+      </div>${API ? '<button class="btn second" id="cx-annuler">Annuler</button>' : ''}`;
+    const champ = document.getElementById('cx-texte'), bouton = document.getElementById('cx-valider');
+    const majDetecte = () => {
+      const c = lireConnexionTexte(champ.value);
+      document.getElementById('cx-detecte').innerHTML = champ.value.trim()
+        ? `<span class="badge ${c.url ? 'vert' : 'orange'}">${c.url ? '✅ URL trouvée' : '⏳ URL /exec manquante'}</span>
+           <span class="badge ${c.cle ? 'vert' : 'orange'}">${c.cle ? '✅ Clé trouvée' : '⏳ Clé manquante'}</span>` : '';
+      bouton.disabled = !(c.url && c.cle);
+    };
+    champ.addEventListener('input', majDetecte);
+    bouton.addEventListener('click', () => {
+      const c = lireConnexionTexte(champ.value);
+      if (!c.url || !c.cle) return;
+      bouton.disabled = true; bouton.textContent = '⏳ Vérification…';
+      document.getElementById('cx-erreur').textContent = '';
+      appelApi('ping', [], c).then(() => {
+        const nouvelleUrl = !API || API.url !== c.url;
+        API = c;
+        try { localStorage.setItem(CLE_API, JSON.stringify(c)); } catch (e) { /* rien */ }
+        if (nouvelleUrl) { oublierEtat(); DATA = null; }
+        toast('✅ App connectée à ton script');
+        charger();
+      }, e => {
+        bouton.disabled = false; bouton.textContent = 'Connecter';
+        document.getElementById('cx-erreur').textContent = '❌ ' + (e.code === 'cle'
+          ? 'Clé refusée. Vérifie-la : dans l\'éditeur, relance creerCleApi pour la revoir.'
+          : e.message);
+      });
+    });
+    const annuler = document.getElementById('cx-annuler');
+    if (annuler) annuler.addEventListener('click', () => { if (DATA) { afficher(); majEntete(); } else charger(); });
+    window.scrollTo(0, 0);
+  }
+
+  let DATA = null, VUE = 'attente', PERIODE = 'cycle', RECHERCHE = '', PHOTO_SEL = null, TRI = 'recents', TRI_RECUS = 'recents', FILTRE_ATTENTE = 'mailbox';
+  /* Reçus : masquer les cartes déjà rapatriées en France (choix mémorisé sur ce téléphone). */
+  let MASQUER_FR = true, ENVOIS_OUVERTS = false, ENVOI_OUVERT = '';
+  try { MASQUER_FR = localStorage.getItem('mb_masquer_fr2') !== '0'; } catch (e) { /* stockage indisponible : masquées par défaut */ }
+
+  /* ───── Réglage : jour de début de ton cycle de carte bancaire (entre 1 et 28) ───── */
+  /* Jour de début du cycle CB : réglable dans Stats (enregistré dans le classeur), 20 par défaut. */
+  let JOUR_CYCLE_CB = 20;
+  const periodeCycleCB = () => JOUR_CYCLE_CB === 1 ? 'du 1er à la fin du mois' : `du ${JOUR_CYCLE_CB} au ${JOUR_CYCLE_CB - 1}`;
+
+  /* ───── Outils ───── */
+  const eur = n => (n || 0).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
+  const eur0 = n => Math.round(n || 0).toLocaleString('fr-FR') + ' €';
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+  const dateFr = iso => iso ? iso.split('-').reverse().join('/') : '';
+  const versDate = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
+  /* Enveloppe eBay standard (eBay Standard Envelope) : son n° de suivi commence par « ESU ». */
+  /* Achat saisi à la main (SportLots, COMC…) : modifiable depuis l'app. */
+  const horsEbay = a => !!a.source && !/ebay/i.test(a.source);
+  /* Le lot d'un achat hors eBay : même n° de suivi, ou à défaut même commande, même site et même date. */
+  function groupeEdition(id) {
+    const a = DATA.tout.find(x => x.id === id);
+    if (!a) return [];
+    if (!a.tracking && !a.commande) return [a];
+    return DATA.tout.filter(x => !x.annule && horsEbay(x) && (a.tracking ? x.tracking === a.tracking
+      : !x.tracking && x.commande === a.commande && x.source === a.source && x.dateAchat === a.dateAchat));
+  }
+  const estEsu = t => /^ESU/i.test(String(t || '').trim());
+  /* Cartes en stock à la mailbox, et les enveloppes ESU qu'elles occupent (une par n° de suivi). */
+  const stockMailbox = () => DATA.tout.filter(a => !a.annule && a.arrive && !a.retourFrance && !a.direct);
+  const enveloppesEsu = liste => new Set(liste.filter(a => estEsu(a.tracking)).map(a => String(a.tracking).trim().toUpperCase())).size;
+  const pluriel = (n, mot) => `${n} ${mot}${n > 1 && !/[sx]$/.test(mot) ? 's' : ''}`;
+  /* Apps Script coupe le code après toute double barre oblique : on assemble donc les adresses morceau par morceau. */
+  const HTTPS = 'https:' + '/' + '/';
+  const URL_MINIATURE = HTTPS + 'drive.google.com/thumbnail?sz=w300&id=';
+  const URL_GRANDE = HTTPS + 'drive.google.com/thumbnail?sz=w1200&id=';
+  const URL_SUIVI = HTTPS + 'parcelsapp.com/fr/tracking/';
+  /* Miniatures des photos.
+   * 1. Si Chrome affiche directement les images Drive, on les prend là (rapide, mises en cache par le navigateur).
+   * 2. Sinon, le script les envoie (getMiniatures). Ce blocage est mémorisé 7 jours sur ce téléphone, pour ne plus
+   *    attendre l'échec de Drive à chaque photo : on demande tout de suite au script.
+   * 3. Les miniatures reçues du script sont réduites (240 px) et gardées sur le téléphone : à l'ouverture suivante,
+   *    elles s'affichent instantanément. */
+  const PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP' + '/' + '/' + '/yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  const CLE_MINIS = 'mb_minis_v2', CLE_DRIVE_KO = 'mb_drive_ko';
+  try { localStorage.removeItem('mb_minis_v1'); } catch (e) { /* ancienne version, moins nette */ }
+  const MINI = {};
+  let ORDRE_MINIS = [], DRIVE_KO = false, driveOk = 0, driveKo = 0;
+  try {
+    const t = Number(localStorage.getItem(CLE_DRIVE_KO) || 0);
+    DRIVE_KO = !!t && Date.now() - t < 7 * 86400000;
+    const m = JSON.parse(localStorage.getItem(CLE_MINIS) || '{}');
+    Object.assign(MINI, m.m || {}); ORDRE_MINIS = (m.o || []).filter(id => MINI[id]);
+  } catch (e) { /* stockage indisponible : on fera sans */ }
+  let minuterieSauvegarde = null;
+  function memoriserMini(id, donnees) {
+    MINI[id] = donnees;
+    ORDRE_MINIS = ORDRE_MINIS.filter(x => x !== id); ORDRE_MINIS.push(id);
+    clearTimeout(minuterieSauvegarde);
+    minuterieSauvegarde = setTimeout(sauverMinis, 800);
+  }
+  function sauverMinis() {
+    let ordre = ORDRE_MINIS.slice(-120);
+    while (ordre.length) {
+      const m = {}; ordre.forEach(id => { m[id] = MINI[id]; });
+      try { localStorage.setItem(CLE_MINIS, JSON.stringify({ o: ordre, m: m })); ORDRE_MINIS = ordre; return; }
+      catch (e) { ordre = ordre.slice(Math.ceil(ordre.length / 4)); /* trop gros : on oublie les plus anciennes */ }
+    }
+  }
+  /* Réduit une image (data:…) à 400 px de côté, en JPEG : nette dans la galerie, environ 25 Ko. */
+  function reduire(donnees, suite) {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const r = Math.min(1, 400 / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.width * r)); c.height = Math.max(1, Math.round(img.height * r));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        suite(c.toDataURL('image/jpeg', 0.8));
+      } catch (e) { suite(donnees); }
+    };
+    img.onerror = () => suite(donnees);
+    img.src = donnees;
+  }
+  const miniature = id => MINI[id] || (URL_MINIATURE + encodeURIComponent(id));
+  const imgMini = (id, attrs) => MINI[id]
+    ? `<img src="${MINI[id]}" data-mini="${esc(id)}" alt="" ${attrs || ''}>`
+    : DRIVE_KO
+      ? `<img src="${PIXEL}" data-mini="${esc(id)}" data-secours="1" data-attente="1" alt="" ${attrs || ''}>`
+      : `<img src="${URL_MINIATURE + encodeURIComponent(id)}" data-mini="${esc(id)}" alt="" loading="lazy" onload="miniDriveOk(this)" onerror="secoursMiniature(this)" ${attrs || ''}>`;
+  let fileMini = new Set(), minuterieMini = null, enCours = 0;
+  function miniDriveOk(img) {
+    if (img.src.indexOf('drive.google.com') < 0) return;
+    driveOk++;
+    if (DRIVE_KO) { DRIVE_KO = false; try { localStorage.removeItem(CLE_DRIVE_KO); } catch (e) { /* rien */ } }
+  }
+  function secoursMiniature(img) {
+    const id = img.dataset.mini;
+    if (img.src.indexOf('drive.google.com') >= 0) {
+      driveKo++;
+      /* Deux échecs Drive sans aucun succès : Drive est bloqué dans ce navigateur, on le retient. */
+      if (driveKo >= 2 && !driveOk && !DRIVE_KO) { DRIVE_KO = true; try { localStorage.setItem(CLE_DRIVE_KO, String(Date.now())); } catch (e) { /* rien */ } }
+    }
+    if (!id || (img.dataset.secours && !img.dataset.attente)) { img.style.visibility = 'hidden'; return; }
+    img.dataset.secours = '1';
+    if (img.dataset.hd && GRANDES[img.dataset.hd]) { img.src = GRANDES[img.dataset.hd]; return; }
+    if (MINI[id]) { img.src = MINI[id]; return; }
+    demanderMini(id);
+  }
+  function demanderMini(id) {
+    if (MINI[id]) return;
+    fileMini.add(id);
+    clearTimeout(minuterieMini);
+    minuterieMini = setTimeout(demanderMiniatures, 120);
+  }
+  /* Demandes au script par lots de 8, au plus 3 en même temps : les premières photos arrivent vite. */
+  function demanderMiniatures() {
+    while (fileMini.size && enCours < 3) {
+      const ids = [...fileMini].slice(0, 8);
+      ids.forEach(id => fileMini.delete(id));
+      enCours++;
+      google.script.run.withSuccessHandler(m => {
+        enCours--;
+        const recues = m || {};
+        let restant = ids.length;
+        const fin = () => { if (--restant <= 0) demanderMiniatures(); };
+        ids.forEach(id => {
+          if (!recues[id]) {
+            document.querySelectorAll(`img[data-mini="${id}"][data-secours]`).forEach(img => { img.style.visibility = 'hidden'; });
+            return fin();
+          }
+          reduire(recues[id], petite => {
+            memoriserMini(id, petite);
+            document.querySelectorAll(`img[data-mini="${id}"]`).forEach(img => {
+              if (img.dataset.hd && GRANDES[img.dataset.hd]) return; /* déjà en haute définition */
+              if (img.dataset.secours || img.getAttribute('src') === PIXEL) { img.src = petite; delete img.dataset.attente; }
+            });
+            fin();
+          });
+        });
+        if (!ids.length) demanderMiniatures();
+      }).withFailureHandler(() => { enCours--; demanderMiniatures(); }).getMiniatures(ids);
+    }
+  }
+  /* Après chaque affichage : on demande les miniatures en attente (Drive bloqué), dans l'ordre de la page. */
+  function chargerMinisManquantes() {
+    document.querySelectorAll('img[data-attente]').forEach(img => demanderMini(img.dataset.mini));
+  }
+  /* ───── Photos en haute définition + visionneuse avec zoom (pincer, double-toucher, +/−) ───── */
+  const GRANDES = {}, ORDRE_GRANDES = [], HD_EN_COURS = {};
+  function chargerHD(id, suite) {
+    if (GRANDES[id]) return suite && suite(GRANDES[id]);
+    if (HD_EN_COURS[id]) { if (suite) HD_EN_COURS[id].push(suite); return; }
+    HD_EN_COURS[id] = suite ? [suite] : [];
+    google.script.run.withSuccessHandler(d => {
+      const attente = HD_EN_COURS[id] || []; delete HD_EN_COURS[id];
+      if (d) {
+        GRANDES[id] = d; ORDRE_GRANDES.push(id);
+        while (ORDRE_GRANDES.length > 8) delete GRANDES[ORDRE_GRANDES.shift()];
+        document.querySelectorAll(`img[data-hd="${id}"]`).forEach(img => { img.src = d; img.style.visibility = ''; });
+      }
+      attente.forEach(f => f(d || ''));
+    }).withFailureHandler(() => { const attente = HD_EN_COURS[id] || []; delete HD_EN_COURS[id]; attente.forEach(f => f('')); }).getPhotoGrande(id);
+  }
+  const Z = { id: '', s: 1, x: 0, y: 0, points: new Map(), depart: null, dernierTap: 0 };
+  const zoomEl = () => document.getElementById('zoom');
+  function appliquerZoom() {
+    const W = zoomEl().clientWidth, H = zoomEl().clientHeight;
+    Z.s = Math.min(8, Math.max(1, Z.s));
+    if (Z.s === 1) { Z.x = 0; Z.y = 0; }
+    Z.x = Math.min(0, Math.max(W - W * Z.s, Z.x));
+    Z.y = Math.min(0, Math.max(H - H * Z.s, Z.y));
+    document.getElementById('zoom-img').style.transform = `translate(${Z.x}px, ${Z.y}px) scale(${Z.s})`;
+  }
+  function zoomerVers(s, px, py) {
+    const ancien = Z.s; s = Math.min(8, Math.max(1, s));
+    Z.x = px - (px - Z.x) * (s / ancien); Z.y = py - (py - Z.y) * (s / ancien); Z.s = s;
+    appliquerZoom();
+  }
+  function ouvrirZoom(id, titre, lien) {
+    Z.id = id; Z.s = 1; Z.x = 0; Z.y = 0; Z.points.clear();
+    const img = document.getElementById('zoom-img');
+    img.src = GRANDES[id] || MINI[id] || PIXEL;
+    document.getElementById('zoom-titre').textContent = titre || '';
+    const a = document.getElementById('zoom-drive');
+    if (lien) { a.href = lien; a.style.display = ''; } else a.style.display = 'none';
+    const etat = document.getElementById('zoom-etat');
+    etat.textContent = GRANDES[id] ? 'Pince ou double-touche pour zoomer' : '⏳ Chargement en haute définition…';
+    zoomEl().style.display = 'block';
+    appliquerZoom();
+    chargerHD(id, d => {
+      if (Z.id !== id) return;
+      if (d) { img.src = d; etat.textContent = 'Pince ou double-touche pour zoomer'; }
+      else etat.textContent = 'Haute définition indisponible : ouvre la photo dans Drive.';
+      setTimeout(() => { if (Z.id === id) etat.textContent = ''; }, 2500);
+    });
+  }
+  function fermerZoom() { zoomEl().style.display = 'none'; Z.id = ''; }
+  document.getElementById('zoom-fermer').addEventListener('click', fermerZoom);
+  document.getElementById('zoom-plus').addEventListener('click', () => zoomerVers(Z.s * 1.6, zoomEl().clientWidth / 2, zoomEl().clientHeight / 2));
+  document.getElementById('zoom-moins').addEventListener('click', () => zoomerVers(Z.s / 1.6, zoomEl().clientWidth / 2, zoomEl().clientHeight / 2));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && Z.id) fermerZoom(); });
+  (function gestesZoom() {
+    const el = zoomEl();
+    const surBarre = e => e.target.closest && e.target.closest('.zbarre');
+    el.addEventListener('pointerdown', e => {
+      if (surBarre(e)) return;
+      try { el.setPointerCapture(e.pointerId); } catch (err) { /* pas grave */ }
+      Z.points.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const pts = [...Z.points.values()];
+      if (pts.length === 2) {
+        Z.depart = { d: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y), s: Z.s, mx: (pts[0].x + pts[1].x) / 2, my: (pts[0].y + pts[1].y) / 2, x: Z.x, y: Z.y };
+      } else if (pts.length === 1) {
+        const maintenant = Date.now();
+        if (maintenant - Z.dernierTap < 300) { zoomerVers(Z.s > 1.2 ? 1 : 3, e.clientX, e.clientY); Z.dernierTap = 0; }
+        else Z.dernierTap = maintenant;
+        Z.depart = { px: e.clientX, py: e.clientY, x: Z.x, y: Z.y };
+      }
+    });
+    el.addEventListener('pointermove', e => {
+      if (!Z.points.has(e.pointerId) || !Z.depart) return;
+      Z.points.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const pts = [...Z.points.values()];
+      if (pts.length >= 2 && Z.depart.d) {
+        const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        const mx = (pts[0].x + pts[1].x) / 2, my = (pts[0].y + pts[1].y) / 2;
+        const s = Math.min(8, Math.max(1, Z.depart.s * d / Z.depart.d));
+        Z.x = mx - (Z.depart.mx - Z.depart.x) * (s / Z.depart.s);
+        Z.y = my - (Z.depart.my - Z.depart.y) * (s / Z.depart.s);
+        Z.s = s; appliquerZoom();
+      } else if (pts.length === 1 && Z.depart.px !== undefined && Z.s > 1) {
+        Z.x = Z.depart.x + e.clientX - Z.depart.px; Z.y = Z.depart.y + e.clientY - Z.depart.py; appliquerZoom();
+      }
+    });
+    const fin = e => {
+      Z.points.delete(e.pointerId);
+      const pts = [...Z.points.values()];
+      Z.depart = pts.length === 1 ? { px: pts[0].x, py: pts[0].y, x: Z.x, y: Z.y } : null;
+    };
+    el.addEventListener('pointerup', fin); el.addEventListener('pointercancel', fin);
+    el.addEventListener('wheel', e => { e.preventDefault(); zoomerVers(Z.s * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX, e.clientY); }, { passive: false });
+  })();
+
+  const lienSuivi = (t, commande) => t
+    ? `<a href="${URL_SUIVI}${encodeURIComponent(t)}" target="_blank" rel="noopener">${esc(t)}</a>`
+    : `<span style="color:var(--orange)">⏳ Pas encore de n° de suivi${commande ? ' · commande ' + esc(commande) : ''}</span>`;
+  const couleurJours = j => j >= 30 ? 'rouge' : j >= 15 ? 'orange' : '';
+  const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+
+  function blocPhoto(articles) {
+    const p = articles.find(a => a.photo);
+    const ids = articles.map(a => a.id).join('|');
+    /* Livraison directe en France : pas de photo de mailbox, rien à proposer. */
+    if (!p && articles.every(a => a.direct)) return `<div class="meta" style="margin-top:6px">🇫🇷 Livrée directement en France</div>`;
+    if (!p) return `<button class="btn second" data-photo="${esc(ids)}">📷 Ajouter la photo du colis</button>`;
+    return `<div class="photo-ok">
+      <button class="sans-style" data-zoom="${esc(p.photoId)}" data-zoom-titre="${esc(p.photo)}" data-zoom-lien="${esc(p.photoLien)}" style="border:0;background:none;padding:0">${imgMini(p.photoId)}</button>
+      <div style="flex:1;min-width:0"><div style="font-size:13px">📷 ${esc(p.photo)}</div>
+      <button class="mini gris" data-photo="${esc(ids)}" style="margin-top:4px">Changer</button></div></div>`;
+  }
+
+  /* ───── Vue : en attente ───── */
+  /* Prix : la carte en clair, puis le port et les taxes séparément, en plus discret. */
+  function frais(port, taxes) {
+    return [port ? `port ${eur(port)}` : '', taxes ? `taxes ${eur(taxes)}` : ''].filter(Boolean).map(x => `<span class="frais">${x}</span>`).join(' · ');
+  }
+  /* Sur chaque ligne : le prix de la carte seul ; le détail port/taxes est en bas du colis. */
+  function detailPrix(a) {
+    return `<b>${eur(a.prixCarte ?? a.prix)}</b>`;
+  }
+  function fraisColis(c) {
+    const somme = cle => c.articles.reduce((t, a) => t + (a[cle] || 0), 0);
+    const f = frais(somme('port'), somme('taxes'));
+    return f ? `cartes ${eur(c.articles.reduce((t, a) => t + (a.prixCarte ?? a.prix), 0))} · ${f}` : '';
+  }
+
+  function vueAttente() {
+    const k = DATA.kpi;
+    const recent = c => c.joursMin ?? c.jours;
+    const tris = {
+      recents: (x, y) => recent(x) - recent(y) || y.jours - x.jours,
+      anciens: (x, y) => y.jours - x.jours || recent(x) - recent(y),
+      chers: (x, y) => y.total - x.total,
+      moinsChers: (x, y) => x.total - y.total
+    };
+    const tri = tris[TRI] || tris.recents;
+    const groupes = {
+      mailbox: DATA.colis.filter(c => !c.rembourse && !c.direct).sort(tri),
+      direct: DATA.colis.filter(c => c.direct && !c.rembourse).sort(tri),
+      rembourse: DATA.colis.filter(c => c.rembourse).sort(tri)
+    };
+    const nbArticles = l => l.reduce((n, c) => n + c.articles.length, 0);
+    if (!groupes[FILTRE_ATTENTE]) FILTRE_ATTENTE = 'mailbox';
+    const delai = typeof k.delaiMedian === 'number' ? k.delaiMedian + ' j' : '–';
+    /* Cycle CB en cours : dépenses et nombre d'achats, avancement du cycle, comparaison au cycle précédent au même jour. */
+    const [cDebut, cFin] = bornes('cycle');
+    const dansCycle = (iso, a, b) => { const d = versDate(iso); return d >= a && d < b; };
+    const achatsCycle = DATA.stats.filter(x => dansCycle(x.d, cDebut, cFin));
+    const depCycle = achatsCycle.reduce((t, x) => t + x.t, 0);
+    const jourMs = 86400000, maintenant = new Date();
+    const jours = Math.round((cFin - cDebut) / jourMs), ecoules = Math.min(jours, Math.floor((maintenant - cDebut) / jourMs) + 1);
+    const pDebut = decaler(cDebut, -1), pMeme = new Date(pDebut.getTime() + (maintenant - cDebut));
+    const depPrec = DATA.stats.filter(x => dansCycle(x.d, pDebut, pMeme)).reduce((t, x) => t + x.t, 0);
+    const ecart = depCycle - depPrec;
+    const jjmm = d => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+
+    let h = `<section class="hero">
+        <div class="hero-haut"><div>
+            <span class="hero-lbl">En route vers la mailbox</span>
+            <span class="hero-num">${k.enTransit}<small>${k.enTransit > 1 ? 'cartes' : 'carte'}</small></span>
+            <span class="hero-montant">${eur(k.montantAttente)} en attente</span>
+          </div><div class="hero-ico">🚚</div></div>
+        <div class="hero-cycle">
+          <div class="hc-haut"><span>💳 Cycle en cours · ${jjmm(cDebut)} → ${jjmm(new Date(cFin - 1))}</span><span>J${ecoules}/${jours}</span></div>
+          <div class="hc-chiffres">
+            <div><b>${eur(depCycle)}</b><small>dépensés</small></div>
+            <div><b>${achatsCycle.length}</b><small>${achatsCycle.length > 1 ? 'achats' : 'achat'}</small></div>
+            <div class="hc-ecart">${depPrec || depCycle ? `<b>${ecart > 0 ? '▲' : ecart < 0 ? '▼' : '='} ${eur(Math.abs(ecart))}</b><small>vs cycle préc. à J${ecoules}</small>` : ''}</div>
+          </div>
+          <div class="hc-barre"><div style="width:${Math.round(ecoules / jours * 100)}%"></div></div>
+        </div>
+        <div class="hero-stats">
+          <div><b>${k.stock}</b><span>📦 en stock</span></div>
+          <div><b>${enveloppesEsu(stockMailbox())}</b><span>✉️ env. ESU</span></div>
+          <div class="${k.sansSuivi ? 'alerte' : ''}"><b>${k.sansSuivi}</b><span>⚠️ sans suivi</span></div>
+          <div><b>${delai}</b><span>⏱️ délai</span></div>
+        </div>
+      </section>`;
+
+    /* Accès rapide : colis vers la mailbox, livraisons directes en France, remboursés par eBay. */
+    const seg = (cle, libelle) => {
+      const n = nbArticles(groupes[cle]);
+      return `<button data-filtre-attente="${cle}" class="${FILTRE_ATTENTE === cle ? 'on' : ''}${n ? '' : ' zero'}">${libelle}<em>${n}</em></button>`;
+    };
+    h += `<div class="segments" role="tablist">${seg('mailbox', '📦 Mailbox')}${seg('direct', '🇫🇷 Direct')}${seg('rembourse', '💸 Remboursés')}</div>`;
+
+    const liste = groupes[FILTRE_ATTENTE];
+    const intros = {
+      direct: 'Cartes expédiées directement chez toi en France, sans passer par la mailbox. À réception, touche « Reçue en France » : elles seront notées reçues et rapatriées le même jour.',
+      rembourse: 'Remboursées par eBay, mais peut-être encore en route. Elles comptent 0 € dans tes dépenses ; si elles arrivent, marque-les reçues normalement.'
+    };
+    if (intros[FILTRE_ATTENTE]) h += `<div class="intro-filtre">${intros[FILTRE_ATTENTE]}</div>`;
+    if (FILTRE_ATTENTE === 'mailbox') h += `<button class="btn-ajout" data-ajout="1">➕ Ajouter un achat hors eBay (SportLots…)</button>`;
+    if (liste.length > 1) h += `<div class="chips">${[['recents', '🆕 Plus récents'], ['anciens', '⏳ Plus anciens'], ['chers', '💶 Plus chers'], ['moinsChers', '🪙 Moins chers']]
+      .map(([cle, t]) => `<button data-tri="${cle}" class="${TRI === cle ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+    if (!liste.length) {
+      const vides = { mailbox: '🎉 Aucun colis en route vers la mailbox', direct: 'Aucune livraison directe en France en cours.<br><small>Utilise « 🇫🇷 Livrée en France » sur un colis de l\'onglet Mailbox.</small>', rembourse: 'Aucune commande remboursée en attente.' };
+      return h + `<div class="vide">${vides[FILTRE_ATTENTE]}</div>`;
+    }
+    h += `<h2>${pluriel(liste.length, 'colis')} · ${pluriel(nbArticles(liste), 'article')}</h2>`;
+
+    const aujourdhui = isoLocal(Date.now());
+    const icone = c => c.rembourse ? '💸' : c.direct ? '🇫🇷' : estEsu(c.tracking) ? '✉️' : c.tracking ? '📦' : '⏳';
+    const carteColis = (c, i) => `<div class="card${c.rembourse ? ' rembourse' : c.direct ? ' direct' : ''}">
+        <div class="colis-tete-ligne"><span class="colis-ico">${icone(c)}</span>
+          <div class="trk">${lienSuivi(c.tracking, c.commande)}</div>
+          <span class="badge ${couleurJours(c.jours)}">${c.jours === 0 ? 'auj.' : c.jours + ' j'}</span></div>
+        <ul>${c.articles.map(a => `<li class="ligne"><div>${esc(a.article)}
+            <small><span class="prix-detail">${detailPrix(a)}</span> · ${esc(a.vendeur)} · ${dateFr(a.dateAchat)}</small></div>
+            <div class="actions ligne-act">
+              ${c.articles.length > 1 ? `<button class="mini" data-recu="${esc(a.id)}">Reçu</button>` : ''}
+              <details class="plus"><summary aria-label="Plus d'actions">⋯</summary><div class="menu">
+                ${a.direct
+                  ? `<button class="gris" data-plus-direct="${esc(a.id)}">↩︎ Remettre vers la mailbox</button>`
+                  : a.rembourse ? '' : `<button class="bleu" data-direct="${esc(a.id)}">🇫🇷 Livrée directement en France</button>`}
+                ${a.rembourse
+                  ? `<button class="gris" data-plus-rembourse="${esc(a.id)}">↩︎ Pas remboursé</button>`
+                  : `<button class="orange" data-rembourse="${esc(a.id)}">💸 Remboursé par eBay</button>`}
+                ${horsEbay(a) ? `<button class="bleu" data-modifier="${esc(a.id)}">✏️ Modifier l'achat (cartes, prix, quantités)</button>` : ''}
+                ${horsEbay(a) ? `<button class="bleu" data-suivi-manuel="${esc(c.articles.filter(horsEbay).map(x => x.id).join('|'))}" data-suivi-actuel="${esc(c.tracking)}">✏️ ${c.tracking ? 'Modifier' : 'Ajouter'} le n° de suivi</button>` : ''}
+                <button class="rouge" data-annuler-cmd="${esc(a.id)}">🚫 Commande annulée</button>
+              </div></details>
+            </div></li>`).join('')}</ul>
+        <div class="colis-pied"><span>${fraisColis(c) || pluriel(c.articles.length, 'article')}</span>${c.rembourse
+          ? `<span><s>${eur(c.total)}</s> remboursé</span>`
+          : `<span class="total-paye"><small>Total payé</small><b>${eur(c.total)}</b></span>`}</div>
+        ${c.direct ? `<label class="meta" for="date-fr-${i}" style="display:block;margin:10px 0 4px">Date de réception en France</label>
+          <input type="date" id="date-fr-${i}" value="${aujourdhui}" max="${aujourdhui}">
+          <button class="btn" data-recu-france="${esc(c.articles.map(a => a.id).join('|'))}" data-champ-date="date-fr-${i}" style="margin-top:8px">🇫🇷 Reçue en France${c.articles.length > 1 ? ` (${c.articles.length} cartes)` : ''}</button>`
+        : `<button class="btn" data-recu="${esc(c.articles.map(a => a.id).join('|'))}">✅ Colis reçu${c.articles.length > 1 ? ` (${c.articles.length} articles)` : ''}</button>`}
+      </div>`;
+    return h + liste.map((c, i) => carteColis(c, FILTRE_ATTENTE + i)).join('');
+  }
+
+  /* ───── Vue : reçus (groupés par date puis par colis) ───── */
+  /* ───── Vue : reçus (tous les colis, avec les mêmes tris qu'« En attente ») ───── */
+  function vueRecus() {
+    if (!DATA.recus.length) return '<div class="vide">Aucun colis reçu pour l\'instant</div>';
+    const nbFrance = DATA.recus.filter(a => a.retourFrance).length;
+    const recus = MASQUER_FR ? DATA.recus.filter(a => !a.retourFrance) : DATA.recus;
+    /* Un colis = même n° de suivi, reçu le même jour. */
+    const groupes = {};
+    recus.forEach(a => {
+      const cle = (a.tracking || 'sans-suivi-' + a.id) + '|' + (a.dateArrivee || '');
+      (groupes[cle] = groupes[cle] || []).push(a);
+    });
+    const colis = Object.values(groupes).map(arts => ({ arts, date: arts[0].dateArrivee || '', total: arts.reduce((s, a) => s + a.prix, 0) }));
+    const parDate = (x, y, sens) => (!x.date) - (!y.date) || sens * x.date.localeCompare(y.date); /* sans date : toujours à la fin */
+    const tris = {
+      recents: (x, y) => parDate(x, y, -1),
+      anciens: (x, y) => parDate(x, y, 1),
+      chers: (x, y) => y.total - x.total,
+      moinsChers: (x, y) => x.total - y.total
+    };
+    colis.sort(tris[TRI_RECUS] || tris.recents);
+    const parDates = TRI_RECUS === 'recents' || TRI_RECUS === 'anciens' || !tris[TRI_RECUS];
+
+    let h = `<div class="chips">${[['recents', '🆕 Plus récents'], ['anciens', '⏳ Plus anciens'], ['chers', '💶 Plus chers'], ['moinsChers', '🪙 Moins chers']]
+      .map(([k, t]) => `<button data-tri-recus="${k}" class="${TRI_RECUS === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <div class="chips"><button data-filtre-fr="1" class="${MASQUER_FR ? 'on' : ''}">🇫🇷 Rapatriées : ${MASQUER_FR ? 'masquées' : 'affichées'} (${nbFrance})</button></div>
+      <div class="meta" style="margin:0 0 12px">${pluriel(colis.length, 'colis')} · ${pluriel(recus.length, 'carte')} · ${eur(recus.reduce((s, a) => s + a.prix, 0))}${MASQUER_FR && nbFrance ? ` · ${nbFrance} rapatriée${nbFrance > 1 ? 's' : ''} masquée${nbFrance > 1 ? 's' : ''}` : ''}</div>`;
+    if (!colis.length) return h + '<div class="vide">Toutes tes cartes reçues ont été rapatriées 🇫🇷</div>';
+    /* Rappel « sans photo » : 30 derniers jours, sans compter les livraisons directes en France (pas de photo de mailbox). */
+    const limite30 = isoLocal(Date.now() - 30 * 86400000);
+    const sansPhoto = DATA.tout.filter(a => a.arrive && !a.annule && !a.photo && !a.direct && a.dateArrivee && a.dateArrivee >= limite30).length;
+    if (sansPhoto) h += `<div class="card" style="background:var(--orange-soft);border-color:transparent;color:var(--orange)">📷 ${pluriel(sansPhoto, 'article')} reçu${sansPhoto > 1 ? 's' : ''} ces 30 derniers jours sans photo</div>`;
+
+    const carte = (c, avecDate) => `<div class="card">
+        <div class="top"><div class="trk">${lienSuivi(c.arts[0].tracking, c.arts[0].commande)}</div>
+          ${avecDate ? `<span class="badge vert">${c.date ? dateFr(c.date) : 'date ?'}</span>` : ''}</div>
+        <ul>${c.arts.map(a => `<li class="ligne"><div>${esc(a.article)}
+            <small>${typeof a.delai === 'number' ? a.delai + ' j de délai · ' : ''}${eur(a.prix)}${a.direct ? ' · 🇫🇷 livrée directement en France' : a.retourFrance ? ' · 🇫🇷 rapatrié' + (a.dateRetour ? ' le ' + dateFr(a.dateRetour) : '') : ''}</small></div>
+            <button class="mini gris" data-pas-recu="${esc(a.id)}">↩︎</button></li>`).join('')}</ul>
+        <div class="meta">${pluriel(c.arts.length, 'carte')} · ${eur(c.total)}</div>
+        ${c.arts.some(horsEbay) ? `<button class="mini" data-modifier="${esc(c.arts.find(horsEbay).id)}" style="margin:8px 0 2px">✏️ Modifier l'achat</button>` : ''}
+        ${blocPhoto(c.arts)}
+      </div>`;
+
+    if (!parDates) return h + colis.map(c => carte(c, true)).join('');
+    /* Tri par date : un intertitre par jour de réception. */
+    let jour = null;
+    colis.forEach(c => {
+      if (c.date !== jour) {
+        jour = c.date;
+        const n = colis.filter(x => x.date === jour).length;
+        h += `<h2>📅 ${jour ? dateFr(jour) : 'Date de réception inconnue'} · ${pluriel(n, 'colis')}</h2>`;
+      }
+      h += carte(c, false);
+    });
+    return h;
+  }
+
+  /* ───── Vue : photos du dossier + réception rapide ───── */
+  /* Une photo non utilisée depuis plus de 45 jours n'est plus signalée « nouvelle ». */
+  const LIMITE_NOUVELLE = 45 * 86400000;
+  const estNouvelle = p => !p.articles && (Date.now() - p.date) < LIMITE_NOUVELLE;
+  const isoLocal = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const dateCourte = t => new Date(t).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
+
+  /* Nombre de colis (enveloppes) associés à une photo : un colis = un n° de suivi, ou une commande s'il n'y en a pas. */
+  function colisDeLaPhoto(nom) {
+    return new Set(DATA.tout.filter(a => a.photo === nom).map(a => a.tracking || ('cde:' + (a.commande || a.id)))).size;
+  }
+
+  function vuePhotos() {
+    if (PHOTO_SEL && DATA.photosRecentes.some(p => p.id === PHOTO_SEL)) return vueDetailPhoto();
+    PHOTO_SEL = null;
+    const ps = DATA.photosRecentes;
+    if (!ps.length) return '<div class="vide">Aucune photo dans le dossier pour l\'instant.</div>';
+    const nb = ps.filter(estNouvelle).length;
+    return `<div class="meta" style="margin:0 0 12px">${nb
+        ? `🆕 <b>${pluriel(nb, 'nouvelle photo')}</b> pas encore associée${nb > 1 ? 's' : ''} à un colis. Touche-la pour noter la réception.`
+        : 'Toutes les photos récentes sont associées à des colis. 👍'}</div>
+      <div class="galerie">${ps.map(p => `<button data-voir="${esc(p.id)}" class="${estNouvelle(p) ? 'nouvelle' : ''}">
+        ${imgMini(p.id)}
+        ${estNouvelle(p) ? '<i>NOUVELLE</i>' : ''}
+        <span>${dateCourte(p.date)}${p.articles ? ` · ✅ ${pluriel(colisDeLaPhoto(p.nom), 'colis')}` : ''}</span></button>`).join('')}</div>`;
+  }
+
+  function vueDetailPhoto() {
+    const p = DATA.photosRecentes.find(x => x.id === PHOTO_SEL);
+    const lies = DATA.tout.filter(a => a.photo === p.nom);
+    let h = `<button class="retour" data-retour="1">‹ Toutes les photos</button>
+      <div class="cadre-grande" data-zoom="${esc(p.id)}" data-zoom-titre="${esc(p.nom)}" data-zoom-lien="${esc(p.lien)}">${GRANDES[p.id]
+        ? `<img class="grande" src="${GRANDES[p.id]}" data-hd="${esc(p.id)}" alt="">`
+        : DRIVE_KO && !MINI[p.id] ? imgMini(p.id, 'class="grande" data-hd="' + esc(p.id) + '"')
+        : `<img class="grande" src="${DRIVE_KO ? MINI[p.id] : URL_GRANDE + encodeURIComponent(p.id)}" data-mini="${esc(p.id)}" data-hd="${esc(p.id)}" alt="" onload="miniDriveOk(this)" onerror="secoursMiniature(this)">`}
+        <span class="loupe">🔍 Toucher pour zoomer</span></div>
+      <div class="meta">📅 ${new Date(p.date).toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' })} · ${esc(p.nom)} · touche la photo pour zoomer sur l'étiquette</div>`;
+    if (lies.length) h += `<h2>Déjà associée à ${pluriel(colisDeLaPhoto(p.nom), 'colis')} (${pluriel(lies.length, 'carte')})</h2><div class="card"><ul style="margin:0">${lies.map(a =>
+        `<li class="ligne"><div>${esc(a.article)}<small>${lienSuivi(a.tracking, a.commande)} · ${a.arrive ? '✅ reçu le ' + dateFr(a.dateArrivee) : '⏳ en attente'}</small></div>
+          <button class="mini rouge" data-retirer-photo="${esc(a.id)}">Retirer</button></li>`).join('')}</ul></div>`;
+    const aRecevoir = DATA.colis.filter(c => !c.direct);
+    if (!aRecevoir.length) return h + '<div class="vide">Aucun colis en attente à réceptionner.</div>';
+    h += `<h2>📬 Noter la réception avec cette photo</h2>
+      <div class="photo-ok selection" style="margin:0 0 10px">
+        ${imgMini(p.id)}
+        <div><b>✅ Photo sélectionnée</b><div class="meta" style="margin:0">${esc(p.nom)} · ${dateCourte(p.date)}</div></div></div>
+      <div class="meta" style="margin:0 0 8px">Coche les colis visibles sur la photo.</div>
+      <label class="meta" for="date-recep" style="display:block;margin-bottom:4px">Date de réception</label>
+      <input type="date" id="date-recep" value="${isoLocal(p.date)}" max="${isoLocal(Date.now())}">
+      <div class="filtre-colis">
+        <input type="search" id="filtre-colis" placeholder="🔎 Chiffres du n° de suivi lus sur une enveloppe…" autocomplete="off" inputmode="numeric" enterkeyhint="search">
+        <div class="meta" id="filtre-info">${pluriel(aRecevoir.length, 'colis')} en attente</div>
+      </div>`;
+    /* Recherche uniquement dans le n° de suivi (un colis peut en avoir plusieurs, séparés par « | »). */
+    const cleRecherche = c => String(c.tracking || '').split('|').map(t => t.toUpperCase().replace(/[^A-Z0-9]/g, '')).filter(Boolean).join(' ');
+    h += aRecevoir.map((c, i) => `<div class="card colis-photo" data-groupe-carte="${i}" data-recherche="${esc(cleRecherche(c))}">
+        <label class="choix colis-tete"><input type="checkbox" data-colis="${i}">
+          <div>${c.tracking ? esc(c.tracking) : '⏳ Pas encore de n° de suivi' + (c.commande ? ' · cde ' + esc(c.commande) : '')}<small>${pluriel(c.articles.length, 'article')} · ${eur(c.total)} · ${c.jours} j</small></div></label>
+        ${c.articles.map(a => `<label class="choix"><input type="checkbox" class="chk-art" data-groupe="${i}" value="${esc(a.id)}">
+          <div>${esc(a.article)}<small>${esc(a.vendeur)} · acheté le ${dateFr(a.dateAchat)}</small></div></label>`).join('')}
+      </div>`).join('');
+    h += `<div class="vide" id="filtre-vide" style="display:none">Aucun colis en attente avec ces chiffres.</div>`;
+    h += `<div class="barre-action"><div class="compteur" id="compteur-colis"><b>0</b> colis coché · compare au nombre d'enveloppes sur la photo</div>
+      <button class="btn" id="btn-valider-photo" data-valider-photo="${esc(p.id)}" data-photo-nom="${esc(p.nom)}" disabled>Coche au moins un article</button></div>`;
+    return h;
+  }
+
+  /* Recherche dans la liste des colis d'une photo : on garde ceux dont le n° de suivi contient les chiffres tapés
+     (espaces ignorés), plus ceux déjà cochés. */
+  function filtrerColisPhoto() {
+    const champ = document.getElementById('filtre-colis');
+    if (!champ) return;
+    const q = champ.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const cartes = [...document.querySelectorAll('.colis-photo')].sort((x, y) => x.dataset.groupeCarte - y.dataset.groupeCarte);
+    if (!cartes.length) return;
+    const parent = cartes[0].parentNode;
+    const ancre = document.getElementById('filtre-vide');
+    let sep = document.getElementById('sep-coches');
+    if (!sep) { sep = document.createElement('h2'); sep.id = 'sep-coches'; sep.className = 'sep-coches'; }
+    const coche = c => !!c.querySelector('.chk-art:checked');
+    const correspond = c => c.dataset.recherche.split(' ').some(k => k && k.includes(q));
+    let trouves;
+    if (!q) {
+      /* Pas de recherche : ordre d'origine, sans séparation. */
+      cartes.forEach(c => { c.style.display = ''; c.classList.remove('deja'); parent.insertBefore(c, ancre); });
+      sep.remove();
+      trouves = cartes.length;
+    } else {
+      /* Recherche : d'abord les colis NON cochés qui correspondent, puis une séparation, puis les colis déjà cochés (atténués). */
+      const resultats = cartes.filter(c => !coche(c) && correspond(c));
+      const coches = cartes.filter(coche);
+      cartes.forEach(c => { c.style.display = 'none'; c.classList.remove('deja'); });
+      resultats.forEach(c => { c.style.display = ''; parent.insertBefore(c, ancre); });
+      if (coches.length) {
+        sep.textContent = `✅ Déjà cochés (${coches.length})`;
+        parent.insertBefore(sep, ancre);
+        coches.forEach(c => { c.style.display = ''; c.classList.add('deja'); parent.insertBefore(c, ancre); });
+      } else sep.remove();
+      trouves = resultats.length;
+    }
+    const info = document.getElementById('filtre-info');
+    if (info) info.innerHTML = q
+      ? (trouves ? `<b>${pluriel(trouves, 'colis')}</b> trouvé${trouves > 1 ? 's' : ''} pour « ${esc(champ.value.trim())} »` : `Aucun colis à cocher pour « ${esc(champ.value.trim())} »`)
+      : `${pluriel(cartes.length, 'colis')} en attente`;
+    const vide = document.getElementById('filtre-vide');
+    if (vide) vide.style.display = 'none';
+  }
+
+  function majBoutonValider() {
+    const n = document.querySelectorAll('.chk-art:checked').length;
+    const compteur = document.getElementById('compteur-colis');
+    if (compteur) {
+      const nc = [...document.querySelectorAll('.colis-photo')].filter(c => c.querySelector('.chk-art:checked')).length;
+      compteur.innerHTML = `<b>${nc}</b> colis coché${nc > 1 ? 's' : ''}${n ? ` · ${pluriel(n, 'article')}` : ''} · compare au nombre d'enveloppes sur la photo`;
+      compteur.classList.toggle('actif', nc > 0);
+    }
+    const b = document.getElementById('btn-valider-photo');
+    if (b) { b.disabled = !n; b.textContent = n ? `✅ Valider la réception (${pluriel(n, 'article')})` : 'Coche au moins un article'; }
+    const f = document.getElementById('btn-france');
+    if (f) { f.disabled = !n; f.textContent = n ? `🇫🇷 Noter l'envoi de ${pluriel(n, 'carte')}` : 'Coche les cartes envoyées'; }
+  }
+
+  function majPastillePhotos() {
+    const n = DATA ? DATA.photosRecentes.filter(estNouvelle).length : 0;
+    document.getElementById('nb-photos').textContent = n ? String(n) : '';
+  }
+
+  /* ───── Vue : statistiques ───── */
+  /** Début du cycle CB contenant la date d (le JOUR_CYCLE_CB du mois, ou du mois précédent). */
+  function debutCycle(d) {
+    const y = d.getFullYear(), m = d.getMonth();
+    return d.getDate() >= JOUR_CYCLE_CB ? new Date(y, m, JOUR_CYCLE_CB) : new Date(y, m - 1, JOUR_CYCLE_CB);
+  }
+  const decaler = (d, mois) => new Date(d.getFullYear(), d.getMonth() + mois, d.getDate());
+  const estCycle = p => p === 'cycle' || p === 'cyclePrec' || p === 'cycles12';
+
+  function bornes(p) {
+    const n = new Date(), y = n.getFullYear(), m = n.getMonth();
+    const c = debutCycle(n);
+    if (p === 'cycle') return [c, decaler(c, 1)];
+    if (p === 'cyclePrec') return [decaler(c, -1), c];
+    if (p === 'cycles12') return [decaler(c, -11), decaler(c, 1)];
+    if (p === 'mois') return [new Date(y, m, 1), new Date(y, m + 1, 1)];
+    if (p === 'moisPrec') return [new Date(y, m - 1, 1), new Date(y, m, 1)];
+    if (p === 'annee') return [new Date(y, 0, 1), new Date(y + 1, 0, 1)];
+    if (p === '12m') return [new Date(y, m - 11, 1), new Date(y, m + 1, 1)];
+    const premier = DATA.stats.reduce((min, s) => s.d < min ? s.d : min, '9999');
+    return [premier === '9999' ? new Date(y, 0, 1) : (d => new Date(d.getFullYear(), d.getMonth(), 1))(versDate(premier)), new Date(y, m + 1, 1)];
+  }
+
+  function vueStats() {
+    const [debut, fin] = bornes(PERIODE);
+    const lignes = DATA.stats.filter(s => { const d = versDate(s.d); return d >= debut && d < fin; });
+    const total = lignes.reduce((s, l) => s + l.t, 0);
+    const port = lignes.reduce((s, l) => s + (l.p || 0), 0);
+    const taxes = lignes.reduce((s, l) => s + (l.x || 0), 0);
+    const recus = lignes.filter(l => l.r);
+    const delais = lignes.filter(l => typeof l.dl === 'number').map(l => l.dl).sort((a, b) => a - b);
+    const max = lignes.reduce((m, l) => (!m || l.t > m.t) ? l : m, null);
+    const attente = lignes.filter(l => !l.r);
+
+    const chips = [['cycle', '💳 Cycle en cours'], ['cyclePrec', '💳 Cycle précédent'], ['cycles12', '💳 12 cycles'],
+      ['mois', 'Ce mois'], ['moisPrec', 'Mois dernier'], ['annee', 'Cette année'], ['12m', '12 mois'], ['tout', 'Tout']]
+      .map(([k, t]) => `<button data-periode="${k}" class="${k === PERIODE ? 'on' : ''}">${t}</button>`).join('');
+
+    let h = `<div class="chips">${chips}</div>
+      <div class="meta" style="margin:-4px 0 6px">📅 ${debut.toLocaleDateString('fr-FR')} → ${new Date(fin - 1).toLocaleDateString('fr-FR')}</div>
+      <label class="cycle-reglage">💳 Mon cycle de carte va du
+        <select id="jour-cycle">${Array.from({ length: 28 }, (_, i) => `<option value="${i + 1}"${i + 1 === JOUR_CYCLE_CB ? ' selected' : ''}>${i + 1}</option>`).join('')}</select>
+        ${JOUR_CYCLE_CB === 1 ? 'à la fin du mois (mois civil)' : `au ${JOUR_CYCLE_CB - 1} du mois suivant`}</label>
+      <div class="kpis">
+        <div class="kpi"><b>${eur(total)}</b><span>💰 dépensés, dont ${eur(port)} de port et ${eur(taxes)} de taxes</span></div>
+        <div class="kpi"><b>${lignes.length}</b><span>🛒 achats</span></div>
+        <div class="kpi"><b>${eur(lignes.length ? total / lignes.length : 0)}</b><span>💳 panier moyen</span></div>
+        <div class="kpi"><b>${lignes.length ? (recus.length / lignes.length * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) : 0} %</b><span>📬 reçus (${recus.length})</span></div>
+        <div class="kpi">${delais.length ? `<b>${delais[Math.floor(delais.length / 2)]} j</b>` : '<b style="font-size:15px">Pas encore de réception</b>'}<span>⏱️ délai médian</span></div>
+        <div class="kpi"><b>${eur(attente.reduce((s, l) => s + l.t, 0))}</b><span>🚚 encore en transit (${attente.length})</span></div>
+      </div>`;
+
+    if (!lignes.length) return h + '<div class="vide">Aucun achat sur cette période</div>';
+
+    if (max) h += `<div class="card"><div class="meta" style="margin:0">🏆 Plus gros achat</div>
+      <div style="font-weight:700;font-size:18px">${eur(max.t)}</div><div style="font-size:13px">${esc(max.a)}</div></div>`;
+
+    /* Dépenses par mois, ou par cycle CB (pour une seule période : les 6 dernières pour comparer) */
+    const parCycle = estCycle(PERIODE);
+    let d0 = debut;
+    if (PERIODE === 'mois' || PERIODE === 'moisPrec' || PERIODE === 'cycle' || PERIODE === 'cyclePrec') d0 = decaler(debut, -5);
+    const tranchesT = [];
+    for (let d = new Date(d0); d < fin; d = decaler(d, 1)) tranchesT.push([d, decaler(d, 1)]);
+    /* Un mois porte son nom ; un cycle CB porte le nom du mois où il SE TERMINE (cycle du 20 nov. au 19 déc. = « déc »),
+       comme le relevé de la carte. */
+    const etiquette = d => {
+      const m = parCycle ? new Date(decaler(d, 1) - 86400000) : d;
+      return MOIS[m.getMonth()].replace('.', '').slice(0, 4);
+    };
+    const parTranche = tranchesT.map(([a, b]) => {
+      const l = DATA.stats.filter(s => { const d = versDate(s.d); return d >= a && d < b; });
+      const t = l.reduce((s, x) => s + x.t, 0);
+      return { total: t, nb: l.length, panier: l.length ? t / l.length : null };
+    });
+    const libelle = parCycle ? `par cycle CB (${periodeCycleCB()}, nommé par son mois de fin)` : 'par mois';
+    h += `<h2>💰 Dépenses et achats ${libelle}</h2>` + graphiqueDepenses(parTranche, tranchesT, etiquette);
+    h += `<h2>🧺 Panier moyen ${libelle}</h2>` + graphiquePanier(parTranche, tranchesT, etiquette);
+
+    h += graphiqueCartes(tranchesT, etiquette);
+
+    /* Délais de livraison */
+    const tranches = [['0–7 j', 0, 7], ['8–14 j', 8, 14], ['15–30 j', 15, 30], ['+30 j', 31, 1e9]];
+    const comptes = tranches.map(([, a, b]) => delais.filter(x => x >= a && x <= b).length);
+    const picD = Math.max(...comptes, 1);
+    if (delais.length) h += `<h2>⏱️ Délais de livraison</h2><div class="card">${tranches.map(([t], i) => `
+        <div class="hbar"><div class="l"><span>${t}</span><b>${comptes[i]}</b></div><div class="p"><div style="width:${comptes[i] / picD * 100}%"></div></div></div>`).join('')}</div>`;
+
+    return h;
+  }
+
+  /* Dimensions communes des graphiques SVG de l'onglet Stats. */
+  const GR = { W: 340, H: 220, G: 34, D: 26, T: 22, B: 26 };
+
+  /** Barres : dépenses (axe de gauche, €). Courbe : nombre d'achats (axe de droite). */
+  function graphiqueDepenses(series, tranchesT, etiquette) {
+    const { W, H, G, D, T, B } = GR;
+    const largeur = W - G - D, hauteur = H - T - B, pas = largeur / series.length, lb = Math.min(pas * 0.6, 34);
+    const maxE = Math.max(1, ...series.map(x => x.total)), maxN = Math.max(1, ...series.map(x => x.nb));
+    const yE = v => T + hauteur - v / maxE * hauteur, yN = v => T + hauteur - v / maxN * hauteur;
+    const cx = i => G + pas * i + pas / 2;
+    let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Dépenses et nombre d'achats" style="display:block;font:10px -apple-system,Roboto,sans-serif">`;
+    [0, 0.5, 1].forEach(f => {
+      const y = T + hauteur - f * hauteur;
+      svg += `<line x1="${G}" x2="${W - D}" y1="${y}" y2="${y}" style="stroke:var(--line)"/>
+        <text x="${G - 4}" y="${y + 3}" text-anchor="end" style="fill:var(--blue)">${eur0(maxE * f)}</text>
+        <text x="${W - D + 4}" y="${y + 3}" style="fill:var(--orange)">${Math.round(maxN * f)}</text>`;
+    });
+    series.forEach((x, i) => {
+      const h = x.total / maxE * hauteur;
+      const serre = series.length > 8;
+      if (x.total) svg += `<rect x="${cx(i) - lb / 2}" y="${T + hauteur - h}" width="${lb}" height="${Math.max(h, 1)}" rx="3" style="fill:var(--blue);opacity:.85"><title>${eur(x.total)}</title></rect>
+        <text x="${cx(i)}" y="${Math.min(yE(x.total) - 3, T + hauteur - 3)}" text-anchor="middle" style="fill:var(--muted);font-size:${serre ? 8 : 10}px">${serre ? Math.round(x.total) : eur0(x.total)}</text>`;
+      svg += `<text x="${cx(i)}" y="${H - 9}" text-anchor="middle" style="fill:var(--muted)">${etiquette(tranchesT[i][0])}</text>`;
+    });
+    svg += `<polyline points="${series.map((x, i) => `${cx(i)},${yN(x.nb)}`).join(' ')}" style="fill:none;stroke:var(--orange);stroke-width:2.5;stroke-linejoin:round"/>`;
+    series.forEach((x, i) => { svg += `<circle cx="${cx(i)}" cy="${yN(x.nb)}" r="3.5" style="fill:var(--orange);stroke:var(--card);stroke-width:1.5"><title>${x.nb} achats</title></circle>`; });
+    svg += `</svg>`;
+    const dernier = series[series.length - 1];
+    return `<div class="card">${svg}<div class="legende">
+      <span><i style="background:var(--blue)"></i>Dépenses (axe de gauche)</span>
+      <span><i class="ligne-l" style="background:var(--orange)"></i>Nombre d'achats (axe de droite) : <b style="color:var(--orange)">${dernier.nb}</b> sur la dernière période</span></div></div>`;
+  }
+
+  /** Courbe du panier moyen (dépenses ÷ nombre d'achats) par période, avec la valeur de chaque point. */
+  function graphiquePanier(series, tranchesT, etiquette) {
+    const { W, H, G, D, T, B } = GR;
+    const largeur = W - G - D, hauteur = H - 30 - T - B, pas = largeur / series.length;
+    const Hc = H - 30;
+    const vals = series.map(x => x.panier).filter(v => typeof v === 'number');
+    if (!vals.length) return '<div class="card"><div class="vide" style="padding:16px 0">Pas d\'achat sur ces périodes</div></div>';
+    const maxP = Math.max(...vals) * 1.15 || 1;
+    const moyenne = series.reduce((s, x) => s + x.total, 0) / Math.max(1, series.reduce((s, x) => s + x.nb, 0));
+    const y = v => T + hauteur - v / maxP * hauteur, cx = i => G + pas * i + pas / 2;
+    let svg = `<svg viewBox="0 0 ${W} ${Hc}" width="100%" role="img" aria-label="Panier moyen" style="display:block;font:10px -apple-system,Roboto,sans-serif">
+      <defs><linearGradient id="degPanier" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16a34a" stop-opacity=".28"/><stop offset="1" stop-color="#16a34a" stop-opacity="0"/></linearGradient></defs>`;
+    [0, 0.5, 1].forEach(f => {
+      const yy = T + hauteur - f * hauteur;
+      svg += `<line x1="${G}" x2="${W - D}" y1="${yy}" y2="${yy}" style="stroke:var(--line)"/>
+        <text x="${G - 4}" y="${yy + 3}" text-anchor="end" style="fill:var(--muted)">${eur0(maxP * f)}</text>`;
+    });
+    /* Moyenne de toute la période affichée, en pointillés. */
+    svg += `<line x1="${G}" x2="${W - D}" y1="${y(moyenne)}" y2="${y(moyenne)}" style="stroke:var(--muted);stroke-dasharray:4 4"/>`;
+    const pts = series.map((x, i) => typeof x.panier === 'number' ? [cx(i), y(x.panier)] : null);
+    const segments = []; let cur = [];
+    pts.forEach(p => { if (p) cur.push(p); else if (cur.length) { segments.push(cur); cur = []; } });
+    if (cur.length) segments.push(cur);
+    segments.forEach(seg => {
+      if (seg.length > 1) svg += `<polygon points="${seg[0][0]},${T + hauteur} ${seg.map(p => p.join(',')).join(' ')} ${seg[seg.length - 1][0]},${T + hauteur}" style="fill:url(#degPanier)"/>`;
+      svg += `<polyline points="${seg.map(p => p.join(',')).join(' ')}" style="fill:none;stroke:var(--green);stroke-width:2.5;stroke-linejoin:round"/>`;
+    });
+    series.forEach((x, i) => {
+      if (typeof x.panier === 'number') svg += `<circle cx="${cx(i)}" cy="${y(x.panier)}" r="3.5" style="fill:var(--green);stroke:var(--card);stroke-width:1.5"><title>${eur(x.panier)}</title></circle>
+        <text x="${cx(i)}" y="${y(x.panier) - 7}" text-anchor="middle" style="fill:var(--ink);font-weight:600;font-size:${series.length > 8 ? 8.5 : 10}px">${x.panier.toLocaleString('fr-FR', { maximumFractionDigits: x.panier < 10 ? 1 : 0 })}</text>`;
+      svg += `<text x="${cx(i)}" y="${Hc - 9}" text-anchor="middle" style="fill:var(--muted)">${etiquette(tranchesT[i][0])}</text>`;
+    });
+    svg += `</svg>`;
+    return `<div class="card">${svg}<div class="legende">
+      <span><i class="ligne-l" style="background:var(--green)"></i>Panier moyen (€ par achat, port et taxes compris)</span>
+      <span><i class="ligne-l" style="background:var(--muted)"></i>Moyenne sur l'ensemble : <b>${eur(moyenne)}</b></span></div></div>`;
+  }
+
+  /**
+   * Barres empilées par mois (ou par cycle) : cartes reçues à la mailbox (vert) et cartes
+   * achetées sur la période mais pas encore reçues (orange). Courbe (axe de droite) :
+   * nombre de cartes présentes à la mailbox en fin de période (reçues moins renvoyées en France).
+   */
+  function graphiqueCartes(tranchesT, etiquette) {
+    const cartes = DATA.cartes || [];
+    /* Renvois sans date (anciens) : comptés comme partis à la date de leur dernière arrivée connue. */
+    const sansDate = cartes.filter(c => c.f && !c.fd && c.r).map(c => c.r).sort();
+    const repli = sansDate.length ? sansDate[sansDate.length - 1] : '';
+    const dateRetour = c => c.fd || repli || c.r;
+    const maintenant = new Date();
+    const dans = (iso, a, b) => { if (!iso) return false; const d = versDate(iso); return d >= a && d < b; };
+    const series = tranchesT.map(([a, b]) => {
+      const fin = b > maintenant ? maintenant : b;
+      return {
+        recues: cartes.filter(c => dans(c.r, a, b)).length,
+        attente: cartes.filter(c => !c.r && dans(c.a, a, b)).length,
+        stock: cartes.filter(c => c.r && versDate(c.r) <= fin).length
+             - cartes.filter(c => c.f && dateRetour(c) && versDate(dateRetour(c)) <= fin).length
+      };
+    });
+    const W = 340, H = 230, G = 30, D = 34, T = 26, B = 28;
+    const largeur = W - G - D, hauteur = H - T - B, pas = largeur / series.length, lb = Math.min(pas * 0.62, 34);
+    const maxB = Math.max(1, ...series.map(x => x.recues + x.attente));
+    const maxS = Math.max(1, ...series.map(x => x.stock));
+    const yB = v => T + hauteur - v / maxB * hauteur, yS = v => T + hauteur - v / maxS * hauteur;
+    let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Cartes reçues, non reçues et stock à la mailbox" style="display:block;font:10px -apple-system,Roboto,sans-serif">`;
+    [0, 0.5, 1].forEach(f => {
+      const y = T + hauteur - f * hauteur;
+      svg += `<line x1="${G}" x2="${W - D}" y1="${y}" y2="${y}" style="stroke:var(--line)"/>
+        <text x="${G - 4}" y="${y + 3}" text-anchor="end" style="fill:var(--green)">${Math.round(maxB * f)}</text>
+        <text x="${W - D + 4}" y="${y + 3}" style="fill:var(--blue)">${Math.round(maxS * f)}</text>`;
+    });
+    series.forEach((x, i) => {
+      const cx = G + pas * i + pas / 2, x0 = cx - lb / 2;
+      const hR = x.recues / maxB * hauteur, hA = x.attente / maxB * hauteur;
+      if (x.recues) svg += `<rect x="${x0}" y="${T + hauteur - hR}" width="${lb}" height="${hR}" rx="3" style="fill:var(--green)"><title>${x.recues} reçues</title></rect>`;
+      if (x.attente) svg += `<rect x="${x0}" y="${T + hauteur - hR - hA}" width="${lb}" height="${hA}" rx="3" style="fill:var(--orange)"><title>${x.attente} pas encore reçues</title></rect>`;
+      if (x.recues + x.attente) svg += `<text x="${cx}" y="${yB(x.recues + x.attente) - 3}" text-anchor="middle" style="fill:var(--muted)">${x.recues + x.attente}</text>`;
+      svg += `<text x="${cx}" y="${H - 10}" text-anchor="middle" style="fill:var(--muted)">${etiquette(tranchesT[i][0])}</text>`;
+    });
+    const pts = series.map((x, i) => `${G + pas * i + pas / 2},${yS(x.stock)}`).join(' ');
+    svg += `<polyline points="${pts}" style="fill:none;stroke:var(--blue);stroke-width:2.5;stroke-linejoin:round"/>`;
+    series.forEach((x, i) => { svg += `<circle cx="${G + pas * i + pas / 2}" cy="${yS(x.stock)}" r="3.5" style="fill:var(--blue)"><title>${x.stock} à la mailbox</title></circle>`; });
+    const dernier = series[series.length - 1];
+    svg += `</svg>`;
+    return `<h2>📦 Cartes à la mailbox</h2><div class="card">${svg}
+      <div class="legende"><span><i style="background:var(--green)"></i>Reçues</span><span><i style="background:var(--orange)"></i>Pas encore reçues (achetées sur la période)</span>
+      <span><i class="ligne-l" style="background:var(--blue)"></i>Stock à la mailbox (axe de droite) : <b style="color:var(--blue)">${dernier.stock}</b> en fin de période</span></div>
+      ${repli ? `<div class="meta">Les ${sansDate.length} cartes renvoyées sans date d'envoi sont comptées comme parties le ${dateFr(repli)}. Note la date des prochains envois dans l'onglet 🇫🇷 France.</div>` : ''}</div>`;
+  }
+
+  /* ───── Vue : retour France ───── */
+  function vueFrance() {
+    const actives = DATA.tout.filter(a => !a.annule);
+    const stock = actives.filter(a => a.arrive && !a.retourFrance)
+      .sort((a, b) => (b.dateArrivee || '').localeCompare(a.dateArrivee || ''));
+    const envoyes = actives.filter(a => a.retourFrance);
+    const somme = l => l.reduce((s, a) => s + a.prix, 0);
+    const nbEsu = enveloppesEsu(stock);
+    const nbAutres = new Set(stock.filter(a => a.tracking && !estEsu(a.tracking)).map(a => String(a.tracking).trim().toUpperCase())).size;
+    let h = `<div class="kpis">
+      <div class="kpi"><b>${stock.length}</b><span>📦 cartes à la mailbox · ${eur(somme(stock))}</span>
+        <em class="esu-ligne">✉️ ${pluriel(nbEsu, 'enveloppe')} ESU · 📦 ${nbAutres} ${nbAutres > 1 ? 'autres' : 'autre'} colis</em></div>
+      <button class="kpi ${ENVOIS_OUVERTS ? 'on' : ''}" data-envois="1"><b>${envoyes.length}</b><span>🇫🇷 déjà renvoyées en France</span>
+        <em>${ENVOIS_OUVERTS ? '▲ Masquer les envois' : '▼ Voir les envois'}</em></button></div>`;
+    if (ENVOIS_OUVERTS) h += listeEnvois(envoyes, somme);
+
+    h += `<h2>📦 À renvoyer : coche les cartes envoyées</h2>`;
+    if (!stock.length) h += '<div class="vide">Aucune carte en stock à la mailbox.</div>';
+    else {
+      const parDate = {};
+      stock.forEach(a => { (parDate[a.dateArrivee || ''] = parDate[a.dateArrivee || ''] || []).push(a); });
+      h += `<label class="meta" for="date-envoi" style="display:block;margin-bottom:4px">Date d'envoi vers la France</label>
+        <input type="date" id="date-envoi" value="${isoLocal(Date.now())}" max="${isoLocal(Date.now())}">
+        <label class="meta" for="suivi-envoi" style="display:block;margin:10px 0 4px">N° de suivi du colis (facultatif)</label>
+        <input type="search" id="suivi-envoi" placeholder="ex. 876798382390 (FedEx)" autocomplete="off" inputmode="text" style="margin-bottom:0">
+        <div style="display:flex;gap:8px;margin:10px 0"><button class="mini gris" data-tout-cocher="1">☑︎ Tout cocher</button>
+          <button class="mini gris" data-tout-decocher="1">☐ Tout décocher</button></div>`;
+      h += Object.keys(parDate).map((d, i) => `<div class="card">
+          <label class="choix colis-tete"><input type="checkbox" data-colis="f${i}">
+            <div>Reçues le ${d ? dateFr(d) : '(date inconnue)'}<small>${pluriel(parDate[d].length, 'carte')} · ${eur(somme(parDate[d]))}</small></div></label>
+          ${parDate[d].map(a => `<label class="choix"><input type="checkbox" class="chk-art" data-groupe="f${i}" value="${esc(a.id)}">
+            <div>${esc(a.article)}<small>${estEsu(a.tracking) ? '✉️ ESU · ' : ''}${eur(a.prix)}${a.photo ? ' · 📷 ' + esc(a.photo) : ''}</small></div></label>`).join('')}
+        </div>`).join('');
+      h += `<div class="barre-action"><button class="btn" id="btn-france" data-france="1" disabled>Coche les cartes envoyées</button></div>`;
+    }
+
+    return h;
+  }
+
+  /* Liste des envois vers la France : une ligne par colis (date + n° de suivi), qu'on touche pour voir ses cartes. */
+  function listeEnvois(envoyes, somme) {
+    let h = `<h2>🇫🇷 Envois vers la France</h2>`;
+    if (!envoyes.length) return h + '<div class="vide">Aucun envoi pour l\'instant.</div>';
+    const parEnvoi = {};
+    envoyes.forEach(a => { const k = (a.dateRetour || '') + '|' + (a.suiviRetour || '') + '|' + (a.direct ? 'd' : ''); (parEnvoi[k] = parEnvoi[k] || []).push(a); });
+    const cles = Object.keys(parEnvoi).sort((x, y) => { const dx = x.split('|')[0], dy = y.split('|')[0];
+      if (!dx !== !dy) return dx ? -1 : 1; return dy.localeCompare(dx) || x.localeCompare(y); });
+    h += `<div class="meta" style="margin:-4px 0 10px">${pluriel(cles.length, 'envoi')} · touche un envoi pour voir ses cartes</div>`;
+    h += cles.map(k => {
+      const [d, suivi, dir] = k.split('|'), liste = parEnvoi[k], ouvert = ENVOI_OUVERT === k, direct = dir === 'd';
+      const ids = liste.map(a => a.id).join('|');
+      /* Reçu en France : date commune à toutes les cartes de l'envoi (la plus récente si elles diffèrent). */
+      const recu = liste.every(a => a.recuFrance) ? liste.map(a => a.recuFrance).sort().pop() : '';
+      const etat = !d ? '' : recu
+        ? `<span class="badge vert">✅ Reçu ${dateFr(recu)}</span>`
+        : `<span class="badge orange">🚚 En route</span>`;
+      let c = `<div class="card"><button class="envoi-tete ${ouvert ? 'ouvert' : ''}" data-envoi="${esc(k)}">
+          <div><b>${direct ? '🏠 Livraison directe · reçue le ' + dateFr(d) : d ? '📮 Envoi du ' + dateFr(d) : '📮 Envois anciens (date non notée)'}</b>
+            <small>${suivi ? '🚚 ' + esc(suivi) : '<span style="color:var(--orange)">⚠️ N° de suivi à ajouter</span>'}</small>
+            <small>${pluriel(liste.length, 'carte')} · ${eur(somme(liste))}</small></div>
+          ${etat || `<span class="badge">${liste.length}</span>`}<span class="chev">›</span></button>`;
+      if (ouvert) {
+        const tri = liste.slice().sort((a, b) => (a.article || '').localeCompare(b.article || ''));
+        c += `<div class="envoi-corps">
+          ${suivi ? `<div class="meta trk">🚚 Suivre le colis : ${lienSuivi(suivi)}</div>` : ''}
+          <label class="meta" for="suivi-colis" style="display:block;margin:6px 0 4px">${suivi ? 'Modifier le n° de suivi' : '🚚 Ajouter le n° de suivi de ce colis'}</label>
+          <div style="display:flex;gap:8px;align-items:center">
+            <input type="search" id="suivi-colis" value="${esc(suivi)}" placeholder="ex. 876798382390 (FedEx)" autocomplete="off" style="margin:0;flex:1;min-width:0">
+            <button class="mini" data-suivi-envoi="${esc(ids)}" data-suivi-actuel="${esc(suivi)}">💾 Enregistrer</button></div>
+          ${d && !direct ? (recu
+            ? `<div class="recu-fr ok">✅ Colis reçu en France le <b>${dateFr(recu)}</b>
+                 <button class="mini gris" data-recu-envoi="${esc(ids)}" data-recu-date="">↩︎ Pas encore reçu</button></div>`
+            : `<div class="recu-fr"><label class="meta" for="date-recu-envoi" style="display:block;margin:0 0 4px">Arrivé chez toi ? Date de réception</label>
+                 <div style="display:flex;gap:8px;align-items:center">
+                   <input type="date" id="date-recu-envoi" value="${isoLocal(Date.now())}" min="${esc(d)}" max="${isoLocal(Date.now())}" style="flex:1;min-width:0">
+                   <button class="mini" data-recu-envoi="${esc(ids)}" data-recu-date="?">📬 Reçu en France</button></div></div>`) : ''}
+          <button class="btn second" data-pdf-envoi="${esc(ids)}" style="margin-top:10px">📄 Liste à cocher (PDF)</button>
+          <ul>${tri.map(a => `<li>${esc(a.article)}<small>${eur(a.prixCarte ?? a.prix)}${a.tracking ? ' · ' + esc(a.tracking) : ''}${a.dateArrivee ? ' · reçue le ' + dateFr(a.dateArrivee) : ''}</small></li>`).join('')}</ul>
+          ${direct ? `<button class="mini gris" data-pas-recu="${esc(ids)}" style="margin-top:8px">↩︎ Pas encore reçue</button>`
+            : d ? `<button class="mini gris" data-annuler-envoi="${esc(ids)}" style="margin-top:8px">↩︎ Annuler cet envoi</button>` : ''}</div>`;
+      }
+      return c + '</div>';
+    }).join('');
+    return h;
+  }
+
+  /* ───── Vue : recherche ───── */
+  function vueRecherche() {
+    return `<input type="search" id="q" placeholder="Joueur, carte, n° de suivi, vendeur…" autocomplete="off" value="${esc(RECHERCHE)}"><div id="res"></div>`;
+  }
+
+  function rechercher(q) {
+    RECHERCHE = q;
+    const termes = q.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    const res = document.getElementById('res');
+    if (!res) return;
+    if (!termes.length) {
+      const annules = DATA.tout.filter(a => a.annule);
+      res.innerHTML = '<div class="vide">Tape un mot pour chercher</div>' + (annules.length
+        ? `<h2>🚫 Commandes annulées (${annules.length})</h2>` + annules.map(carteRecherche).join('') : '');
+      return;
+    }
+    const trouves = DATA.tout.filter(a => termes.every(t => (a.article + ' ' + a.tracking + ' ' + a.vendeur).toLowerCase().includes(t))).slice(0, 60);
+    res.innerHTML = trouves.length ? trouves.map(carteRecherche).join('') : '<div class="vide">Aucun résultat</div>';
+  }
+
+  function carteRecherche(a) {
+    const badge = a.annule ? '<span class="badge rouge">Annulée</span>'
+      : a.rembourse && !a.arrive ? '<span class="badge orange">💸 Remboursée</span>'
+      : a.direct && !a.arrive ? '<span class="badge">🇫🇷 Livraison directe</span>'
+      : a.direct ? '<span class="badge vert">🇫🇷 Reçue en France</span>'
+      : a.arrive ? '<span class="badge vert">Reçu</span>' : '<span class="badge orange">En transit</span>';
+    return `<div class="card"><div class="top"><div>${esc(a.article)}</div>${badge}</div>
+      <div class="meta"><span class="trk">${lienSuivi(a.tracking)}</span> · ${eur(a.prix)} · ${dateFr(a.dateAchat)}</div>
+      ${a.annule ? `<button class="mini gris" data-retablir="${esc(a.id)}" style="margin-top:8px">↩︎ Rétablir la commande</button>`
+        : horsEbay(a) ? `<button class="mini" data-modifier="${esc(a.id)}" style="margin-top:8px">✏️ Modifier l'achat</button>` : ''}
+    </div>`;
+  }
+
+  /* ───── Affichage ───── */
+  function afficher() {
+    JOUR_CYCLE_CB = (DATA && Number(DATA.jourCycle)) || JOUR_CYCLE_CB;
+    const vue = document.getElementById('vue');
+    document.body.classList.toggle('accueil', VUE === 'attente');
+    vue.innerHTML = VUE === 'attente' ? vueAttente() : VUE === 'recus' ? vueRecus()
+      : VUE === 'stats' ? vueStats() : VUE === 'photos' ? vuePhotos() : VUE === 'france' ? vueFrance() : vueRecherche();
+    majPastillePhotos();
+    chargerMinisManquantes();
+    /* App installable : chaque nouvel état reçu du script est gardé pour le prochain démarrage. */
+    if (AUTONOME && DATA && DATA !== ETAT_SAUVE) { ETAT_SAUVE = DATA; sauverEtat(DATA); }
+    /* Photo affichée en grand : on la remplace par la version haute définition. */
+    document.querySelectorAll('img[data-hd]').forEach(img => chargerHD(img.dataset.hd));
+    if (VUE === 'recherche') {
+      const q = document.getElementById('q');
+      q.addEventListener('input', () => rechercher(q.value));
+      rechercher(RECHERCHE);
+    }
+  }
+
+  function changerVue(v) {
+    if (v !== VUE) PHOTO_SEL = null;
+    VUE = v;
+    document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x.dataset.vue === v));
+    if (DATA) { afficher(); window.scrollTo(0, 0); }
+  }
+  document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => changerVue(b.dataset.vue)));
+
+  /* ───── Bandeau ───── */
+  let toastTimer = null;
+  function toast(txt, libelleAction, action, duree) {
+    const t = document.getElementById('toast'), b = document.getElementById('toast-action');
+    document.getElementById('toast-txt').textContent = txt;
+    b.style.display = libelleAction ? '' : 'none';
+    b.textContent = libelleAction || '';
+    b.onclick = () => { t.style.display = 'none'; action && action(); };
+    t.style.display = 'flex';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.style.display = 'none'; }, duree || 7000);
+  }
+
+  /* ───── PDF : liste à cocher d'un envoi vers la France ─────
+   * La fenêtre est ouverte tout de suite (au toucher), sinon le navigateur la bloquerait une fois le PDF prêt. */
+  function exporterPdf(ids, bouton) {
+    let fenetre = null;
+    try { fenetre = window.open('', '_blank'); } catch (e) { fenetre = null; }
+    if (fenetre) { try { fenetre.document.write('<p style="font:16px -apple-system,sans-serif;padding:24px">⏳ Préparation de la liste PDF…</p>'); } catch (e) { /* rien */ } }
+    if (bouton) { bouton.disabled = true; bouton.dataset.texte = bouton.textContent; bouton.textContent = '⏳ Préparation du PDF…'; }
+    const fin = () => { if (bouton) { bouton.disabled = false; bouton.textContent = bouton.dataset.texte; } };
+    google.script.run.withSuccessHandler(r => {
+      fin();
+      if (fenetre && !fenetre.closed) { fenetre.location.href = r.url; toast(`📄 ${r.nom} (rangé dans ton Drive)`); }
+      else toast(`📄 Liste prête (${pluriel(r.nb, 'carte')})`, 'Ouvrir', () => window.open(r.url, '_blank'), 15000);
+    }).withFailureHandler(e => {
+      fin();
+      if (fenetre && !fenetre.closed) fenetre.close();
+      toast('❌ PDF : ' + (e && e.message ? e.message : e));
+    }).exporterListeEnvoi(ids);
+  }
+
+  /* ───── Appels serveur ───── */
+  function appeler(fonction, args, bouton, succes) {
+    if (bouton) { bouton.disabled = true; bouton.dataset.texte = bouton.textContent; bouton.textContent = '…'; }
+    google.script.run
+      .withSuccessHandler(d => { DATA = d; afficher(); succes && succes(); })
+      .withFailureHandler(e => {
+        if (bouton) { bouton.disabled = false; bouton.textContent = bouton.dataset.texte; }
+        toast('❌ ' + e.message);
+      })[fonction](...args);
+  }
+
+  /* Fine ligne sous l'en-tête dès qu'on fait défiler. */
+  window.addEventListener('scroll', () => document.body.classList.toggle('defile', window.scrollY > 4), { passive: true });
+  /* Un seul menu « ⋯ » ouvert à la fois ; un toucher ailleurs le referme. */
+  document.addEventListener('click', e => {
+    const ouvert = e.target.closest && e.target.closest('details.plus');
+    document.querySelectorAll('details.plus[open]').forEach(d => { if (d !== ouvert) d.open = false; });
+  });
+  document.getElementById('vue').addEventListener('click', e => {
+    const b = e.target.closest('button, [data-zoom]');
+    if (!b) return;
+    const ds = b.dataset;
+    if (ds.periode) { PERIODE = ds.periode; afficher(); return; }
+    if (ds.tri) { TRI = ds.tri; afficher(); return; }
+    if (ds.filtreAttente) { FILTRE_ATTENTE = ds.filtreAttente; afficher(); return; }
+    if (ds.triRecus) { TRI_RECUS = ds.triRecus; afficher(); return; }
+    if (ds.filtreFr) {
+      MASQUER_FR = !MASQUER_FR;
+      try { localStorage.setItem('mb_masquer_fr2', MASQUER_FR ? '1' : '0'); } catch (e) { /* tant pis */ }
+      afficher(); return;
+    }
+    if (ds.envois) { ENVOIS_OUVERTS = !ENVOIS_OUVERTS; if (!ENVOIS_OUVERTS) ENVOI_OUVERT = ''; afficher(); return; }
+    if (ds.envoi !== undefined) {
+      ENVOI_OUVERT = ENVOI_OUVERT === ds.envoi ? '' : ds.envoi; afficher();
+      const el = document.querySelector('.envoi-tete.ouvert'); if (el) el.scrollIntoView({ block: 'nearest' }); return;
+    }
+    if (ds.toutDecocher) {
+      document.querySelectorAll('.chk-art, [data-colis]').forEach(c => { c.checked = false; c.indeterminate = false; });
+      majBoutonValider(); return;
+    }
+    if (ds.toutCocher) {
+      document.querySelectorAll('.chk-art, [data-colis]').forEach(c => { c.checked = true; c.indeterminate = false; });
+      majBoutonValider(); return;
+    }
+    if (ds.france) {
+      const ids = [...document.querySelectorAll('.chk-art:checked')].map(c => c.value);
+      const date = document.getElementById('date-envoi').value;
+      const suivi = (document.getElementById('suivi-envoi').value || '').trim();
+      if (!ids.length || !date) return;
+      if (!confirm(`Noter ${pluriel(ids.length, 'carte')} comme renvoyée${ids.length > 1 ? 's' : ''} en France le ${dateFr(date)}${suivi ? ' (suivi ' + suivi + ')' : ''} ?`)) return;
+      appeler('setRetourFrance', [ids, date, suivi], b, () => { window.scrollTo(0, 0);
+        toast(`🇫🇷 ${pluriel(ids.length, 'carte')} notée${ids.length > 1 ? 's' : ''} comme envoyée${ids.length > 1 ? 's' : ''}`, '📄 Liste PDF', () => exporterPdf(ids, null), 15000); });
+      return;
+    }
+    if (ds.suiviEnvoi) {
+      const champ = document.getElementById('suivi-colis');
+      const nouveau = champ ? champ.value : prompt('N° de suivi de ce colis vers la France (vide pour l\'effacer) :', ds.suiviActuel || '');
+      if (nouveau === null || nouveau.trim() === (ds.suiviActuel || '')) { if (champ) champ.focus(); return; }
+      if (!nouveau.trim() && !confirm('Effacer le n° de suivi de cet envoi ?')) return;
+      { const p = ENVOI_OUVERT.split('|'); ENVOI_OUVERT = p[0] + '|' + nouveau.trim() + '|' + (p[2] || ''); }
+      appeler('setSuiviRetour', [ds.suiviEnvoi.split('|'), nouveau.trim()], b, () => toast(nouveau.trim() ? '🚚 N° de suivi enregistré' : 'N° de suivi effacé'));
+      return;
+    }
+    if (ds.pdfEnvoi) { exporterPdf(ds.pdfEnvoi.split('|'), b); return; }
+    if (ds.recuEnvoi) {
+      const ids = ds.recuEnvoi.split('|');
+      if (ds.recuDate === '?') {
+        const date = (document.getElementById('date-recu-envoi') || {}).value || isoLocal(Date.now());
+        appeler('setRecuFrance', [ids, date], b, () => toast(`📬 Colis noté reçu en France le ${dateFr(date)}`, '📄 Liste PDF', () => exporterPdf(ids, null), 12000));
+      } else {
+        appeler('setRecuFrance', [ids, ''], b, () => toast('↩︎ Colis remis « en route »'));
+      }
+      return;
+    }
+    if (ds.annulerEnvoi) {
+      const ids = ds.annulerEnvoi.split('|');
+      if (!confirm(`Annuler cet envoi ? Les ${ids.length} cartes reviendront dans le stock de la mailbox.`)) return;
+      appeler('setRetourFrance', [ids, ''], b, () => toast('↩︎ Envoi annulé'));
+      return;
+    }
+    if (ds.ajout) { ouvrirAjout(); return; }
+    if (ds.modifier) { const lot = groupeEdition(ds.modifier); if (lot.length) ouvrirAjout(lot); return; }
+    if (ds.suiviManuel) {
+      const nouveau = prompt('N° de suivi du colis (vide pour l\'effacer) :', ds.suiviActuel || '');
+      if (nouveau === null || nouveau.trim() === (ds.suiviActuel || '')) return;
+      appeler('setTrackingApp', [ds.suiviManuel.split('|'), nouveau.trim()], b, () => toast(nouveau.trim() ? '🚚 N° de suivi enregistré' : 'N° de suivi effacé'));
+      return;
+    }
+    if (ds.voir) { PHOTO_SEL = ds.voir; afficher(); window.scrollTo(0, 0); return; }
+    if (ds.zoom) { ouvrirZoom(ds.zoom, ds.zoomTitre, ds.zoomLien); return; }
+    if (ds.retour) { PHOTO_SEL = null; afficher(); window.scrollTo(0, 0); return; }
+    if (ds.validerPhoto) {
+      const ids = [...document.querySelectorAll('.chk-art:checked')].map(c => c.value);
+      const date = document.getElementById('date-recep').value;
+      if (!ids.length || !date) return;
+      if (!confirm(`Marquer ${pluriel(ids.length, 'article')} reçu${ids.length > 1 ? 's' : ''} le ${dateFr(date)}, avec cette photo ?`)) return;
+      const idPhoto = ds.validerPhoto || PHOTO_SEL;
+      if (!idPhoto) { toast('❌ Photo introuvable : reviens à la liste et touche la photo à nouveau.'); return; }
+      appeler('recevoirAvecPhoto', [ids, String(idPhoto), date], b, () => { window.scrollTo(0, 0);
+        toast(`✅ ${pluriel(ids.length, 'article')} reçu${ids.length > 1 ? 's' : ''} le ${dateFr(date)}`); });
+      return;
+    }
+    if (ds.recu) {
+      const ids = ds.recu.split('|');
+      if (ids.length > 1 && !confirm(`Marquer les ${ids.length} articles de ce colis comme reçus aujourd'hui ?`)) return;
+      appeler('setReception', [ids, true], b, () =>
+        toast(`✅ ${pluriel(ids.length, 'article')} reçu${ids.length > 1 ? 's' : ''}`, '📷 Ajouter photo', () => ouvrirPhoto(ids)));
+    } else if (ds.pasRecu) {
+      if (!confirm('Remettre cet article « en attente » ? Sa date d\'arrivée et sa photo seront retirées.')) return;
+      appeler('setReception', [ds.pasRecu.split('|'), false], b, () => toast('↩︎ Remis en attente'));
+    } else if (ds.retirerPhoto) {
+      if (!confirm('Retirer cet article de la photo ? Il sera remis « en attente » (date d\'arrivée et photo effacées).')) return;
+      appeler('setReception', [[ds.retirerPhoto], false], b, () => toast('↩︎ Article retiré de la photo et remis en attente'));
+    } else if (ds.annulerCmd) {
+      if (!confirm('Marquer cette commande comme annulée ? Elle disparaîtra du suivi et des statistiques.')) return;
+      const id = ds.annulerCmd;
+      appeler('setAnnulation', [[id], true], b, () => toast('🚫 Commande annulée', 'Annuler', () => appeler('setAnnulation', [[id], false], null, () => toast('↩︎ Commande rétablie'))));
+    } else if (ds.rembourse) {
+      if (!confirm('Marquer cette commande comme remboursée par eBay ?\nElle restera dans « En attente » (tout en bas), au cas où elle arriverait, mais ne comptera plus dans tes dépenses.')) return;
+      const id = ds.rembourse;
+      appeler('setRemboursement', [[id], true], b, () => toast('💸 Commande notée remboursée', 'Annuler', () => appeler('setRemboursement', [[id], false], null, () => toast('↩︎ Remboursement retiré'))));
+    } else if (ds.direct) {
+      if (!confirm('Cette carte sera livrée directement en France, sans passer par la mailbox ?\nElle passera dans une section à part, en bas d\'« En attente ».')) return;
+      const id = ds.direct;
+      appeler('setDirectFrance', [[id], true], b, () => toast('🇫🇷 Notée en livraison directe en France', 'Annuler', () => appeler('setDirectFrance', [[id], false], null, () => toast('↩︎ Remise en livraison vers la mailbox'))));
+    } else if (ds.plusDirect) {
+      appeler('setDirectFrance', [[ds.plusDirect], false], b, () => toast('↩︎ Remise en livraison vers la mailbox'));
+    } else if (ds.recuFrance) {
+      const ids = ds.recuFrance.split('|');
+      const champ = document.getElementById(ds.champDate);
+      const date = (champ && champ.value) || isoLocal(Date.now());
+      if (!confirm(`Noter ${pluriel(ids.length, 'carte')} reçue${ids.length > 1 ? 's' : ''} en France le ${dateFr(date)} ?\nElle${ids.length > 1 ? 's seront' : ' sera'} comptée${ids.length > 1 ? 's' : ''} comme rapatriée${ids.length > 1 ? 's' : ''}, sans passer par le stock de la mailbox.`)) return;
+      appeler('recevoirEnFrance', [ids, date], b, () => toast(`🇫🇷 ${pluriel(ids.length, 'carte')} reçue${ids.length > 1 ? 's' : ''} en France`));
+    } else if (ds.plusRembourse) {
+      appeler('setRemboursement', [[ds.plusRembourse], false], b, () => toast('↩︎ Remboursement retiré'));
+    } else if (ds.retablir) {
+      appeler('setAnnulation', [[ds.retablir], false], b, () => toast('↩︎ Commande rétablie'));
+    } else if (ds.photo) {
+      ouvrirPhoto(ds.photo.split('|'));
+    }
+  });
+
+  document.getElementById('vue').addEventListener('input', e => { if (e.target.id === 'filtre-colis') filtrerColisPhoto(); });
+  document.getElementById('vue').addEventListener('change', e => {
+    const t = e.target;
+    if (t.dataset && t.dataset.colis !== undefined) {
+      document.querySelectorAll(`.chk-art[data-groupe="${t.dataset.colis}"]`).forEach(c => { c.checked = t.checked; });
+    } else if (t.classList && t.classList.contains('chk-art')) {
+      const g = t.dataset.groupe, tous = [...document.querySelectorAll(`.chk-art[data-groupe="${g}"]`)];
+      const tete = document.querySelector(`[data-colis="${g}"]`);
+      tete.checked = tous.every(c => c.checked);
+      tete.indeterminate = !tete.checked && tous.some(c => c.checked);
+    }
+    majBoutonValider();
+  });
+
+  /* ───── Feuille photo ───── */
+  let idsPhoto = [];
+  function ouvrirPhoto(ids) {
+    idsPhoto = ids;
+    const avecPhoto = DATA.tout.some(a => ids.includes(a.id) && a.photo);
+    document.getElementById('feuille-info').textContent = `Sera associée à ${pluriel(ids.length, 'article')}.`;
+    document.getElementById('btn-sans-photo').style.display = avecPhoto ? '' : 'none';
+    document.getElementById('grille').innerHTML = DATA.photosRecentes.length
+      ? DATA.photosRecentes.slice(0, 24).map(p => `<button data-fichier="${esc(p.id)}">${imgMini(p.id)}<span>${p.date ? new Date(p.date).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) + ' · ' : ''}${esc(p.nom)}</span></button>`).join('')
+      : '<div class="meta">Aucune photo dans le dossier Drive pour l\'instant.</div>';
+    document.getElementById('voile').style.display = 'block';
+    document.getElementById('feuille').style.display = 'block';
+    chargerMinisManquantes();
+  }
+  function fermerPhoto() {
+    document.getElementById('voile').style.display = 'none';
+    document.getElementById('feuille').style.display = 'none';
+  }
+  document.getElementById('voile').addEventListener('click', fermerPhoto);
+  document.getElementById('btn-fermer').addEventListener('click', fermerPhoto);
+  document.getElementById('grille').addEventListener('click', e => {
+    const b = e.target.closest('button[data-fichier]');
+    if (!b) return;
+    fermerPhoto();
+    appeler('setPhoto', [idsPhoto, b.dataset.fichier], null, () => toast('📷 Photo associée'));
+  });
+  document.getElementById('btn-sans-photo').addEventListener('click', () => {
+    fermerPhoto();
+    appeler('setPhoto', [idsPhoto, ''], null, () => toast('Photo retirée'));
+  });
+
+
+  /* ───── Feuille : ajouter un achat hors eBay ───── */
+  const AJ_SOURCES = ['SportLots', 'COMC', 'Beckett', 'Autre'];
+  const AJ = { source: 'SportLots', taux: {} };
+  try { const m = JSON.parse(localStorage.getItem('mb_ajout') || '{}'); if (m.source) AJ.source = m.source; AJ.devise = m.devise; AJ.autre = m.autre; } catch (e) { /* rien */ }
+  const $a = id => document.getElementById(id);
+  const nombre = v => { const n = Number(String(v || '').replace(/\s/g, '').replace(',', '.')); return isFinite(n) ? n : NaN; };
+
+  function ligneCarte(c) {
+    const d = document.createElement('div');
+    d.className = 'aj-carte';
+    if (c && c.id) d.dataset.id = c.id;
+    d.innerHTML = '<input class="aj-art" placeholder="Ex. 2019 Prizm Luka Doncic" autocomplete="off">'
+      + '<input class="aj-prix" inputmode="decimal" placeholder="0,00">'
+      + '<input class="aj-qte" inputmode="numeric" value="1">'
+      + '<button type="button" aria-label="Retirer">✕</button>';
+    if (c) {
+      d.querySelector('.aj-art').value = c.article || '';
+      d.querySelector('.aj-prix').value = String(c.pu).replace('.', ',');
+      d.querySelector('.aj-qte').value = c.qte || 1;
+    }
+    $a('aj-cartes').appendChild(d);
+    return d;
+  }
+  const virgule = x => (Math.round((Number(x) || 0) * 100) / 100).toString().replace('.', ',');
+  function dessinerSources() {
+    $a('aj-sources').innerHTML = AJ_SOURCES.map(x => `<button type="button" data-src="${x}" class="${AJ.source === x ? 'on' : ''}">${x}</button>`).join('');
+    $a('aj-autre-l').style.display = AJ.source === 'Autre' ? '' : 'none';
+  }
+  /* Sans argument : nouvel achat. Avec un lot (cartes d'un achat hors eBay) : modification. */
+  function ouvrirAjout(lot) {
+    const a = lot && lot[0];
+    AJ.edition = a ? { ids: lot.map(x => x.id) } : null;
+    if (a) {
+      AJ.sourceAvant = AJ.source;
+      AJ.source = AJ_SOURCES.includes(a.source) ? a.source : 'Autre';
+      $a('aj-autre').value = AJ.source === 'Autre' ? a.source : '';
+      /* Aperçu en euros au taux d'origine tant que la devise ne change pas. */
+      const base = lot.reduce((t, x) => t + x.pu * x.qte + x.portDev + x.taxesDev, 0);
+      AJ.tauxEdition = { devise: a.devise || 'USD', taux: base > 0 ? lot.reduce((t, x) => t + x.prix, 0) / base : 0 };
+    } else {
+      if (AJ.sourceAvant) { AJ.source = AJ.sourceAvant; AJ.sourceAvant = null; }
+      $a('aj-autre').value = AJ.autre || '';
+      AJ.tauxEdition = null;
+    }
+    dessinerSources();
+    $a('aj-titre').textContent = a ? '✏️ Modifier l\'achat' : '➕ Achat hors eBay';
+    $a('aj-intro').textContent = a
+      ? 'Change ce que tu veux : cartes, prix, quantités, port… La réception et la photo sont gardées. Une carte retirée (✕) est supprimée du classeur.'
+      : 'SportLots, COMC… Une ligne par carte ; le port et les taxes du colis sont répartis entre elles.';
+    $a('aj-direct-l').style.display = a ? 'none' : '';
+    $a('aj-date').value = a ? a.dateAchat : isoLocal(Date.now());
+    $a('aj-date').max = isoLocal(Date.now());
+    $a('aj-devise').value = a ? (a.devise || 'USD') : (AJ.devise || 'USD');
+    $a('aj-commande').value = a ? a.commande : '';
+    $a('aj-vendeur').value = a ? a.vendeur : '';
+    $a('aj-tracking').value = a ? a.tracking : '';
+    $a('aj-port').value = a ? virgule(lot.reduce((t, x) => t + x.portDev, 0)) : '';
+    $a('aj-taxes').value = a ? virgule(lot.reduce((t, x) => t + x.taxesDev, 0)) : '';
+    $a('aj-direct').checked = false;
+    $a('aj-cartes').innerHTML = '';
+    if (a) lot.forEach(x => ligneCarte(x)); else ligneCarte();
+    $a('aj-erreur').textContent = '';
+    $a('aj-valider').disabled = false; $a('aj-valider').textContent = a ? 'Enregistrer les modifications' : 'Enregistrer';
+    $a('voile').style.display = 'block';
+    $a('ajout').style.display = 'block';
+    $a('ajout').scrollTop = 0;
+    demanderTaux();
+    majTotalAjout();
+  }
+  function fermerAjout() {
+    $a('ajout').style.display = 'none';
+    if ($a('feuille').style.display !== 'block') $a('voile').style.display = 'none';
+  }
+  function demanderTaux() {
+    const dev = $a('aj-devise').value;
+    if (dev === 'EUR' || AJ.taux[dev] || (AJ.tauxEdition && AJ.tauxEdition.devise === dev)) { majTotalAjout(); return; }
+    google.script.run.withSuccessHandler(r => { AJ.taux[dev] = r.taux; majTotalAjout(); })
+      .withFailureHandler(() => { AJ.taux[dev] = 0; majTotalAjout(); }).getTauxEUR(dev);
+  }
+  function lireAjout() {
+    const cartes = [...document.querySelectorAll('#aj-cartes .aj-carte')].map(l => ({
+      id: l.dataset.id || '',
+      article: l.querySelector('.aj-art').value.trim(), prix: l.querySelector('.aj-prix').value, quantite: l.querySelector('.aj-qte').value || '1'
+    })).filter(c => c.article || c.prix);
+    return {
+      source: AJ.source === 'Autre' ? ($a('aj-autre').value.trim() || 'Autre') : AJ.source,
+      dateAchat: $a('aj-date').value, devise: $a('aj-devise').value,
+      commande: $a('aj-commande').value.trim(), vendeur: $a('aj-vendeur').value.trim(),
+      tracking: $a('aj-tracking').value.replace(/\s+/g, ''),
+      port: $a('aj-port').value, taxes: $a('aj-taxes').value, direct: $a('aj-direct').checked, cartes
+    };
+  }
+  function majTotalAjout() {
+    const d = lireAjout();
+    const sousTotal = d.cartes.reduce((t, c) => t + (nombre(c.prix) || 0) * (Math.round(nombre(c.quantite)) || 1), 0);
+    const total = sousTotal + (nombre(d.port) || 0) + (nombre(d.taxes) || 0);
+    const dev = d.devise, t = dev === 'EUR' ? 1 : AJ.tauxEdition && AJ.tauxEdition.devise === dev && AJ.tauxEdition.taux ? AJ.tauxEdition.taux : AJ.taux[dev];
+    const fmt = x => x.toLocaleString('fr-FR', { style: 'currency', currency: dev });
+    const n = d.cartes.filter(c => c.article).length;
+    $a('aj-total').innerHTML = `${pluriel(n, 'carte')} · total <b>${fmt(total)}</b>`
+      + (dev === 'EUR' ? '' : t ? ` ≈ <b>${eur(total * t)}</b> <small>(1 ${dev} = ${t.toFixed(4)} €)</small>` : t === 0 ? ' <small>(taux indisponible)</small>' : ' <small>(taux…)</small>');
+  }
+  $a('aj-sources').addEventListener('click', e => {
+    const b = e.target.closest('button[data-src]'); if (!b) return;
+    AJ.source = b.dataset.src; dessinerSources();
+    if (AJ.source === 'Autre') $a('aj-autre').focus();
+  });
+  $a('aj-cartes').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const lignes = document.querySelectorAll('#aj-cartes .aj-carte');
+    if (lignes.length > 1) b.parentNode.remove(); else b.parentNode.querySelectorAll('input').forEach((i, k) => { i.value = k === 2 ? '1' : ''; });
+    majTotalAjout();
+  });
+  $a('ajout').addEventListener('input', majTotalAjout);
+  $a('aj-devise').addEventListener('change', demanderTaux);
+  $a('aj-plus').addEventListener('click', () => { ligneCarte().querySelector('input').focus(); majTotalAjout(); });
+  $a('aj-fermer').addEventListener('click', fermerAjout);
+  $a('voile').addEventListener('click', fermerAjout);
+  $a('aj-valider').addEventListener('click', () => {
+    const d = lireAjout(), err = $a('aj-erreur');
+    err.textContent = '';
+    if (!d.cartes.length || d.cartes.some(c => !c.article)) { err.textContent = 'Chaque ligne doit avoir un nom de carte.'; return; }
+    if (d.cartes.some(c => !(nombre(c.prix) >= 0) || c.prix === '')) { err.textContent = 'Indique le prix de chaque carte (0 si offerte).'; return; }
+    if ((d.port && !(nombre(d.port) >= 0)) || (d.taxes && !(nombre(d.taxes) >= 0))) { err.textContent = 'Port ou taxes invalides.'; return; }
+    if (AJ.edition) {
+      const gardes = new Set(d.cartes.map(c => c.id).filter(Boolean));
+      const retirees = AJ.edition.ids.filter(id => !gardes.has(id)).length;
+      if (retirees && !confirm(`${pluriel(retirees, 'carte')} ${retirees > 1 ? 'seront supprimées' : 'sera supprimée'} du classeur. Continuer ?`)) return;
+      const bm = $a('aj-valider');
+      bm.disabled = true; bm.textContent = '⏳ Enregistrement…';
+      d.ids = AJ.edition.ids;
+      google.script.run
+        .withSuccessHandler(r => { DATA = r; fermerAjout(); afficher(); toast('✏️ Achat modifié'); })
+        .withFailureHandler(e => { bm.disabled = false; bm.textContent = 'Enregistrer les modifications'; err.textContent = '❌ ' + (e && e.message ? e.message : e); })
+        .modifierLotApp(d);
+      return;
+    }
+    if (!d.tracking && !confirm('Pas de n° de suivi pour l\'instant ?\nTu pourras l\'ajouter plus tard depuis le menu ⋯ du colis.')) { $a('aj-tracking').focus(); return; }
+    try { localStorage.setItem('mb_ajout', JSON.stringify({ source: AJ.source, devise: d.devise, autre: $a('aj-autre').value.trim() })); } catch (e) { /* rien */ }
+    const b = $a('aj-valider');
+    b.disabled = true; b.textContent = '⏳ Enregistrement…';
+    google.script.run
+      .withSuccessHandler(r => {
+        DATA = r; fermerAjout();
+        if (d.direct) FILTRE_ATTENTE = 'direct';
+        if (VUE !== 'attente') changerVue('attente'); else afficher();
+        window.scrollTo(0, 0);
+        toast(`➕ ${pluriel(d.cartes.length, 'carte')} ${d.source} ajoutée${d.cartes.length > 1 ? 's' : ''}`);
+      })
+      .withFailureHandler(e => { b.disabled = false; b.textContent = 'Enregistrer'; err.textContent = '❌ ' + (e && e.message ? e.message : e); })
+      .ajouterAchatApp(d);
+  });
+
+
+  /* ───── Feuille Réglages (version tout-en-un : dossier photos et notifications) ───── */
+  function ouvrirReglages() {
+    const r = (DATA && DATA.reglages) || {};
+    const toutEnUn = !!(DATA && DATA.reglages);
+    /* App installable : connexion au script. Version tout-en-un : dossier photos et mails. */
+    $a('rg-connexion').style.display = AUTONOME ? '' : 'none';
+    if (AUTONOME) $a('rg-cx-etat').textContent = API ? '✅ Script : ' + urlCourte(API.url) + ' · clé ••••' + API.cle.slice(-4) : '⚠️ Pas encore connectée';
+    $a('rg-bloc-dossier').style.display = toutEnUn ? '' : 'none';
+    $a('rg-bloc-notif').style.display = toutEnUn ? '' : 'none';
+    $a('rg-intro').textContent = !toutEnUn || r.dossier ? '' : 'Bienvenue ! Une seule chose à faire : indiquer le dossier Google Drive où ta mailbox dépose les photos des colis.';
+    $a('rg-dossier-etat').textContent = r.dossier ? '✅ Dossier actuel : ' + r.nomDossier : '⚠️ Pas encore de dossier';
+    $a('rg-lien').value = '';
+    $a('rg-notif-etat').textContent = r.notifications ? '✅ Activé : vérification toutes les 15 min, ' + r.plage + '.' : 'Désactivé. Le mail contient la photo et un bouton pour ouvrir l\'app.';
+    $a('rg-notif').textContent = r.notifications ? '🔕 Désactiver les mails' : '🔔 Activer les mails';
+    $a('rg-notif').disabled = !r.dossier;
+    $a('rg-erreur').textContent = '';
+    $a('voile').style.display = 'block';
+    $a('reglages').style.display = 'block';
+  }
+  function fermerReglages() {
+    $a('reglages').style.display = 'none';
+    if ($a('feuille').style.display !== 'block' && $a('ajout').style.display !== 'block') $a('voile').style.display = 'none';
+  }
+  function appelReglage(fonction, arg, bouton, message) {
+    const texte = bouton.textContent;
+    bouton.disabled = true; bouton.textContent = '⏳ …';
+    $a('rg-erreur').textContent = '';
+    google.script.run
+      .withSuccessHandler(d => { DATA = d; bouton.disabled = false; bouton.textContent = texte; afficher(); ouvrirReglages(); toast(message(d)); })
+      .withFailureHandler(e => { bouton.disabled = false; bouton.textContent = texte; $a('rg-erreur').textContent = '❌ ' + (e && e.message ? e.message : e); })[fonction](arg);
+  }
+  $a('btn-reglages').addEventListener('click', ouvrirReglages);
+  document.addEventListener('change', e => {
+    if (e.target.id !== 'jour-cycle') return;
+    const j = Number(e.target.value);
+    appeler('setJourCycle', [j], null, () => toast(`💳 Cycle ${j === 1 ? 'du 1er à la fin du mois' : 'du ' + j + ' au ' + (j - 1)} enregistré`));
+  });
+  $a('rg-fermer').addEventListener('click', fermerReglages);
+  $a('rg-cx-changer').addEventListener('click', () => { fermerReglages(); afficherConnexion(); });
+  $a('rg-cx-oublier').addEventListener('click', () => {
+    if (!confirm('Déconnecter ce téléphone ?\nL\'URL, la clé et le dernier état gardé ici seront effacés (rien ne change dans ton classeur).')) return;
+    try { localStorage.removeItem(CLE_API); } catch (e) { /* rien */ }
+    oublierEtat();
+    API = null; DATA = null;
+    fermerReglages();
+    afficherConnexion();
+  });
+  $a('voile').addEventListener('click', fermerReglages);
+  $a('rg-enregistrer').addEventListener('click', () => {
+    const lien = $a('rg-lien').value.trim();
+    if (!lien) { $a('rg-erreur').textContent = 'Colle d\'abord le lien du dossier.'; $a('rg-lien').focus(); return; }
+    appelReglage('configurerDossierPhotos', lien, $a('rg-enregistrer'), d => '📁 Dossier enregistré : ' + d.reglages.nomDossier);
+  });
+  $a('rg-notif').addEventListener('click', () => {
+    const actif = !(DATA.reglages && DATA.reglages.notifications);
+    appelReglage('reglerNotifications', actif, $a('rg-notif'), d => d.reglages.notifications ? '🔔 Mails activés : un mail de confirmation vient de partir.' : '🔕 Mails désactivés');
+  });
+
+  /* ───── Synchro eBay (lancée côté classeur, puis suivie toutes les 15 s) ───── */
+  let suiviEbay = null;
+  function synchroEbay() {
+    if (suiviEbay) { toast('⏳ Synchro eBay déjà en cours…'); return; }
+    if (DATA && DATA.synchroEbay === false) {
+      toast('🛒 Synchro eBay pas encore configurée (voir le guide d’installation).'); return;
+    }
+    if (!confirm('Lancer la synchronisation eBay maintenant ?\nElle démarre dans la minute et prend en général 1 à 3 minutes.')) return;
+    const bouton = document.getElementById('btn-ebay');
+    bouton.disabled = true; bouton.textContent = '⏳ eBay';
+    const finir = () => { clearInterval(suiviEbay); suiviEbay = null; bouton.disabled = false; bouton.textContent = '🛒 eBay'; };
+    google.script.run
+      .withSuccessHandler(etat => {
+        const debut = etat.debut;
+        toast(etat.dejaEnCours ? '⏳ Une synchro eBay était déjà en cours, je la suis…' : '⏳ Synchro eBay lancée… je te préviens à la fin.');
+        let essais = 0;
+        suiviEbay = setInterval(() => {
+          if (++essais > 42) { finir(); toast('⌛ La synchro eBay prend du temps : actualise dans quelques minutes.'); return; }
+          google.script.run.withSuccessHandler(e => {
+            if (e.etat === 'en cours' || e.debut !== debut) return;
+            finir();
+            if (e.etat === 'erreur') { toast('❌ Synchro eBay : ' + (e.message || 'erreur')); return; }
+            const r = e.resultat || {};
+            const n = r.nouveaux || 0, t = r.trackingMisAJour || 0, st = r.statutsMisAJour;
+            toast(`✅ Classeur synchronisé avec eBay : ${n} ${n > 1 ? 'nouveaux achats' : 'nouvel achat'}, ${t} suivi${t > 1 ? 's' : ''}`
+              + (typeof st === 'number' ? `, ${st} statut${st > 1 ? 's' : ''}` : '') + ' mis à jour'
+              + (typeof r.duree === 'number' ? ` (en ${r.duree} s)` : '') + '. App actualisée.');
+            charger();
+          }).withFailureHandler(() => {}).etatSynchroEbay();
+        }, 10000);
+      })
+      .withFailureHandler(err => { finir(); toast('❌ ' + (err && err.message ? err.message : err)); })
+      .lancerSynchroEbay();
+  }
+
+  /* ───── Chargement ───── */
+  function erreurChargement(message) {
+    document.getElementById('maj').textContent = 'Erreur de chargement';
+    const pistes = AUTONOME
+      ? `<li>Pas de réseau ? Réessaie dès que le téléphone capte.</li>
+        <li>Après une mise à jour du script : Gérer les déploiements → ✏️ (déploiement « API ») → Nouvelle version.</li>
+        <li>URL ou clé changée : ⚙️ → Changer l'URL ou la clé.</li>`
+      : `<li>Plusieurs comptes Google sont connectés dans ce navigateur ? Ouvre l'app en navigation privée, connecté uniquement à ton compte.</li>
+        <li>Après une mise à jour du code : dans l'éditeur Apps Script, exécute <b>getMailboxData</b> (▶) pour accepter les autorisations, puis recharge.</li>`;
+    document.getElementById('vue').innerHTML = `<div class="card erreur-chargement" style="color:var(--red)">❌ ${esc(message)}</div>
+      <div class="card"><b>Pistes</b><ul>${pistes}</ul><button class="btn second" onclick="charger()">↻ Réessayer</button></div>`;
+  }
+
+  /* En-tête : quand le classeur a été lu (et la dernière synchro eBay). */
+  function majEntete(enCours) {
+    if (!DATA) return;
+    document.getElementById('maj').textContent = (enCours ? '⏳ Mise à jour… · ' : '') + 'Classeur lu le ' + DATA.majLe +
+      (DATA.derniereSynchroEbay ? ' · eBay synchro le ' + DATA.derniereSynchroEbay : '');
+  }
+
+  /* Données reçues (du script, ou du dernier état gardé sur le téléphone) : boutons de l'en-tête, puis affichage. */
+  function recevoirDonnees(d) {
+    DATA = d;
+    /* Bouton 🛒 eBay masqué tant que la synchro depuis l'app n'est pas configurée. */
+    document.getElementById('btn-ebay').style.display = d.synchroEbay === false ? 'none' : '';
+    /* Bouton ⚙️ : version tout-en-un, et toujours dans l'app installable (connexion au script). */
+    document.getElementById('btn-reglages').style.display = d.reglages || AUTONOME ? '' : 'none';
+    afficher();
+  }
+
+  /* L'écran montre-t-il les données (et pas le chargement, une erreur ou la connexion) ? */
+  const ecranDonnees = () => !!DATA && !document.querySelector('#vue .cx, #vue .erreur-chargement, #vue > .chargement');
+
+  function echecChargement(e) {
+    const message = e && e.message ? e.message : String(e);
+    if (AUTONOME && e && (e.code === 'cle' || e.code === 'pas-de-cle' || e.code === 'config')) { afficherConnexion(message); return; }
+    if (ecranDonnees()) {
+      /* On garde le dernier état à l'écran, en le signalant. */
+      document.getElementById('maj').textContent = '⚠️ Pas à jour · classeur lu le ' + DATA.majLe;
+      toast('⚠️ ' + message, '↻ Réessayer', charger, 12000);
+      return;
+    }
+    erreurChargement(message);
+  }
+
+  let minuterie = null, DERNIER_CHARGEMENT = 0, REGLAGES_PROPOSES = false;
+  /* Retour dans l'app (écran d'accueil du téléphone) : on relit le classeur si la page a plus de 2 min. */
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && DERNIER_CHARGEMENT && Date.now() - DERNIER_CHARGEMENT > 120000 && !suiviEbay) charger();
+  });
+  function charger() {
+    if (AUTONOME && !API) { afficherConnexion(); return; }
+    /* Des données sont déjà là : elles restent à l'écran pendant la mise à jour. */
+    if (DATA) {
+      if (!ecranDonnees()) afficher();
+      majEntete(true);
+    } else {
+      document.getElementById('maj').textContent = 'Chargement…';
+      document.getElementById('vue').innerHTML = '<div class="chargement">Chargement des données…</div>';
+    }
+    clearTimeout(minuterie);
+    minuterie = setTimeout(() => echecChargement({ message: 'Le script ne répond pas (plus de 40 secondes).' }), 40000);
+    google.script.run
+      .withSuccessHandler(d => {
+        clearTimeout(minuterie);
+        if (!d) return echecChargement({ message: 'Le script a renvoyé une réponse vide.' });
+        DERNIER_CHARGEMENT = Date.now();
+        recevoirDonnees(d);
+        majEntete(false);
+        /* Version tout-en-un : réglages ouverts d'office tant que le dossier photos n'est pas réglé. */
+        if (d.reglages && !d.reglages.dossier && !REGLAGES_PROPOSES) { REGLAGES_PROPOSES = true; setTimeout(ouvrirReglages, 300); }
+        /* Drive bloqué : on prépare en fond les miniatures des 30 photos les plus récentes. */
+        if (DRIVE_KO) setTimeout(() => (DATA.photosRecentes || []).slice(0, 30).forEach(p => demanderMini(p.id)), 1500);
+      })
+      .withFailureHandler(e => { clearTimeout(minuterie); echecChargement(e); })
+      .getMailboxData();
+  }
+
+  /* Démarrage. App installable : service worker (ouverture même sans réseau), puis dernier état gardé
+     sur le téléphone, affiché tout de suite, et mise à jour depuis le script. */
+  if (AUTONOME) {
+    document.getElementById('btn-reglages').style.display = '';
+    /* 🛒 eBay : affiché seulement si le script dit que la synchro est configurée. */
+    document.getElementById('btn-ebay').style.display = 'none';
+    if ('serviceWorker' in navigator && window.isSecureContext)
+      navigator.serviceWorker.register('sw.js').catch(() => { /* pas de mode hors ligne : la page marche quand même */ });
+    lireEtat().then(d => {
+      if (d && !DATA) { ETAT_SAUVE = d; recevoirDonnees(d); majEntete(true); }
+      charger();
+    });
+  } else {
+    charger();
+  }
+</script>
+</body>
+</html>
