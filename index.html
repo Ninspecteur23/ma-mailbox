@@ -379,9 +379,9 @@
     <label class="champ">Vendeur<input id="aj-vendeur" autocomplete="off"></label>
   </div>
   <label class="champ">N° de suivi du colis <small style="font-weight:400">(ajoutable plus tard)</small><input id="aj-tracking" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
-  <div class="aj-entetes"><span>Carte</span><span>Prix unit.</span><span>Qté</span><span></span></div>
+  <div class="aj-entetes"><span>Carte ou lot</span><span>Montant</span><span>Nb</span><span></span></div>
   <div id="aj-cartes"></div>
-  <button class="btn-ajout" id="aj-plus" style="margin-top:8px">＋ Une autre carte</button>
+  <button class="btn-ajout" id="aj-plus" style="margin-top:8px">＋ Une autre carte ou un lot</button>
   <div class="deux">
     <label class="champ">Port du colis<input id="aj-port" inputmode="decimal" placeholder="0"></label>
     <label class="champ">Taxes<input id="aj-taxes" inputmode="decimal" placeholder="0"></label>
@@ -445,7 +445,7 @@
   const AUTONOME = !(window.google && google.script && google.script.run);
   const CLE_API = 'mb_api', CACHE_DONNEES = 'mb-donnees', ADRESSE_ETAT = 'etat-donnees.json';
   let API = null, ETAT_SAUVE = null, ETAT_ENTETE = '';
-  const VERSION_PAGE = '19/12/2026 · 3';
+  const VERSION_PAGE = '20/12/2026 · 1';
   try { API = JSON.parse(localStorage.getItem(CLE_API) || 'null'); } catch (e) { API = null; }
   if (!API || !API.url || !API.cle) API = null;
 
@@ -1765,12 +1765,13 @@
     d.className = 'aj-carte';
     if (c && c.id) d.dataset.id = c.id;
     d.innerHTML = '<input class="aj-art" placeholder="Ex. 2019 Prizm Luka Doncic" autocomplete="off">'
-      + '<input class="aj-prix" inputmode="decimal" placeholder="0,00">'
-      + '<input class="aj-qte" inputmode="numeric" value="1">'
+      + '<input class="aj-prix" inputmode="decimal" placeholder="0,00" aria-label="Montant de la ligne">'
+      + '<input class="aj-qte" inputmode="numeric" value="1" aria-label="Nombre de cartes">'
       + '<button type="button" aria-label="Retirer">✕</button>';
     if (c) {
       d.querySelector('.aj-art').value = c.article || '';
-      d.querySelector('.aj-prix').value = String(c.pu).replace('.', ',');
+      /* Le champ montre le montant de la ligne (prix unitaire × quantité), pas le prix unitaire. */
+      d.querySelector('.aj-prix').value = virgule((Number(c.pu) || 0) * (c.qte || 1));
       d.querySelector('.aj-qte').value = c.qte || 1;
     }
     $a('aj-cartes').appendChild(d);
@@ -1800,8 +1801,8 @@
     dessinerSources();
     $a('aj-titre').textContent = a ? '✏️ Modifier l\'achat' : '➕ Achat hors eBay';
     $a('aj-intro').textContent = a
-      ? 'Change ce que tu veux : cartes, prix, quantités, port… La réception et la photo sont gardées. Une carte retirée (✕) est supprimée du classeur.'
-      : 'SportLots, COMC… Une ligne par carte ; le port et les taxes du colis sont répartis entre elles.';
+      ? 'Change ce que tu veux : cartes, montants, nombres de cartes, port… Le montant est celui de toute la ligne. La réception et la photo sont gardées. Une ligne retirée (✕) est supprimée du classeur.'
+      : 'SportLots, COMC… Une ligne par carte ou par lot : le montant est celui de toute la ligne, quel que soit le nombre de cartes. Le port et les taxes du colis sont répartis entre les lignes.';
     $a('aj-direct-l').style.display = a ? 'none' : '';
     $a('aj-date').value = a ? a.dateAchat : isoLocal(Date.now());
     $a('aj-date').max = isoLocal(Date.now());
@@ -1835,8 +1836,8 @@
   function lireAjout() {
     const cartes = [...document.querySelectorAll('#aj-cartes .aj-carte')].map(l => ({
       id: l.dataset.id || '',
-      article: l.querySelector('.aj-art').value.trim(), prix: l.querySelector('.aj-prix').value, quantite: l.querySelector('.aj-qte').value || '1'
-    })).filter(c => c.article || c.prix);
+      article: l.querySelector('.aj-art').value.trim(), montant: l.querySelector('.aj-prix').value, quantite: l.querySelector('.aj-qte').value || '1'
+    })).filter(c => c.article || c.montant);
     return {
       source: AJ.source === 'Autre' ? ($a('aj-autre').value.trim() || 'Autre') : AJ.source,
       dateAchat: $a('aj-date').value, devise: $a('aj-devise').value,
@@ -1845,13 +1846,20 @@
       port: $a('aj-port').value, taxes: $a('aj-taxes').value, direct: $a('aj-direct').checked, cartes
     };
   }
+  const qteLigne = c => Math.max(1, Math.round(nombre(c.quantite)) || 1);
+  /* Le script attend un prix unitaire : montant de la ligne ÷ nombre de cartes, sans arrondi,
+     pour que prix × quantité redonne exactement le montant saisi. */
+  const versScript = cartes => cartes.map(c => {
+    const q = qteLigne(c);
+    return { id: c.id, article: c.article, prix: nombre(c.montant) / q, quantite: q };
+  });
   function majTotalAjout() {
     const d = lireAjout();
-    const sousTotal = d.cartes.reduce((t, c) => t + (nombre(c.prix) || 0) * (Math.round(nombre(c.quantite)) || 1), 0);
+    const sousTotal = d.cartes.reduce((t, c) => t + (nombre(c.montant) || 0), 0);
     const total = sousTotal + (nombre(d.port) || 0) + (nombre(d.taxes) || 0);
     const dev = d.devise, t = dev === 'EUR' ? 1 : AJ.tauxEdition && AJ.tauxEdition.devise === dev && AJ.tauxEdition.taux ? AJ.tauxEdition.taux : AJ.taux[dev];
     const fmt = x => x.toLocaleString('fr-FR', { style: 'currency', currency: dev });
-    const n = d.cartes.filter(c => c.article).length;
+    const n = d.cartes.filter(c => c.article).reduce((t, c) => t + qteLigne(c), 0);
     $a('aj-total').innerHTML = `${pluriel(n, 'carte')} · total <b>${fmt(total)}</b>`
       + (dev === 'EUR' ? '' : t ? ` ≈ <b>${eur(total * t)}</b> <small>(1 ${dev} = ${t.toFixed(4)} €)</small>` : t === 0 ? ' <small>(taux indisponible)</small>' : ' <small>(taux…)</small>');
   }
@@ -1875,7 +1883,8 @@
     const d = lireAjout(), err = $a('aj-erreur');
     err.textContent = '';
     if (!d.cartes.length || d.cartes.some(c => !c.article)) { err.textContent = 'Chaque ligne doit avoir un nom de carte.'; return; }
-    if (d.cartes.some(c => !(nombre(c.prix) >= 0) || c.prix === '')) { err.textContent = 'Indique le prix de chaque carte (0 si offerte).'; return; }
+    if (d.cartes.some(c => !(nombre(c.montant) >= 0) || c.montant === '')) { err.textContent = 'Indique le montant de chaque ligne (0 si offerte).'; return; }
+    d.cartes = versScript(d.cartes);
     if ((d.port && !(nombre(d.port) >= 0)) || (d.taxes && !(nombre(d.taxes) >= 0))) { err.textContent = 'Port ou taxes invalides.'; return; }
     if (AJ.edition) {
       const gardes = new Set(d.cartes.map(c => c.id).filter(Boolean));
@@ -1900,7 +1909,8 @@
         if (d.direct) FILTRE_ATTENTE = 'direct';
         if (VUE !== 'attente') changerVue('attente'); else afficher();
         window.scrollTo(0, 0);
-        toast(`➕ ${pluriel(d.cartes.length, 'carte')} ${d.source} ajoutée${d.cartes.length > 1 ? 's' : ''}`);
+        const nb = d.cartes.reduce((t, c) => t + c.quantite, 0);
+        toast(`➕ ${pluriel(nb, 'carte')} ${d.source} ajoutée${nb > 1 ? 's' : ''}`);
       })
       .withFailureHandler(e => { b.disabled = false; b.textContent = 'Enregistrer'; err.textContent = '❌ ' + (e && e.message ? e.message : e); })
       .ajouterAchatApp(d);
