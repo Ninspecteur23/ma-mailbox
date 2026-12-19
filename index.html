@@ -276,6 +276,7 @@
   .aj-carte { display: grid; grid-template-columns: 1fr 86px 54px 32px; gap: 6px; align-items: center; margin-top: 8px; }
   .aj-carte input { margin-top: 0; padding: 10px 8px; }
   .aj-carte button { border: 0; background: none; color: var(--red); font-size: 18px; padding: 0; }
+  .qte { font-weight: 700; white-space: nowrap; }
   .aj-entetes { display: grid; grid-template-columns: 1fr 86px 54px 32px; gap: 6px; margin-top: 12px; font-size: 11px; color: var(--muted); font-weight: 600; }
   .aj-total { margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--blue-soft); color: var(--blue); font-size: 14px; }
   .aj-total b { font-size: 16px; }
@@ -445,7 +446,7 @@
   const AUTONOME = !(window.google && google.script && google.script.run);
   const CLE_API = 'mb_api', CACHE_DONNEES = 'mb-donnees', ADRESSE_ETAT = 'etat-donnees.json';
   let API = null, ETAT_SAUVE = null, ETAT_ENTETE = '';
-  const VERSION_PAGE = '20/12/2026 · 1';
+  const VERSION_PAGE = '20/12/2026 · 2';
   try { API = JSON.parse(localStorage.getItem(CLE_API) || 'null'); } catch (e) { API = null; }
   if (!API || !API.url || !API.cle) API = null;
 
@@ -625,6 +626,17 @@
   const stockMailbox = () => DATA.tout.filter(a => !a.annule && a.arrive && !a.retourFrance && !a.direct);
   const enveloppesEsu = liste => new Set(liste.filter(a => estEsu(a.tracking)).map(a => String(a.tracking).trim().toUpperCase())).size;
   const pluriel = (n, mot) => `${n} ${mot}${n > 1 && !/[sx]$/.test(mot) ? 's' : ''}`;
+  /* Nombre de cartes : une ligne d'achat compte pour sa quantité (un lot de 7 = 7 cartes). */
+  const qteDe = a => Math.max(1, Math.round(Number(a && a.qte)) || 1);
+  const nbCartes = l => l.reduce((n, a) => n + qteDe(a), 0);
+  const cartesDesIds = ids => { const s = new Set(ids); return nbCartes(((DATA && DATA.tout) || []).filter(a => s.has(a.id))) || ids.length; };
+  const nomCarte = a => esc(a.article) + (qteDe(a) > 1 ? ` <span class="qte">×${qteDe(a)}</span>` : '');
+  /* Compteurs de l'accueil recalculés ici, lots compris (même règle que le script). */
+  function kpiCartes() {
+    const actives = DATA.tout.filter(a => !a.annule);
+    const vers = actives.filter(a => !a.arrive && !a.rembourse && !a.direct);
+    return { enTransit: nbCartes(vers), stock: nbCartes(actives.filter(a => a.arrive && !a.retourFrance)), sansSuivi: nbCartes(vers.filter(a => !a.tracking)) };
+  }
   /* Apps Script coupe le code après toute double barre oblique : on assemble donc les adresses morceau par morceau. */
   const HTTPS = 'https:' + '/' + '/';
   const URL_MINIATURE = HTTPS + 'drive.google.com/thumbnail?sz=w300&id=';
@@ -870,7 +882,7 @@
   }
 
   function vueAttente() {
-    const k = DATA.kpi;
+    const k = Object.assign({}, DATA.kpi, kpiCartes());
     const recent = c => c.joursMin ?? c.jours;
     const tris = {
       recents: (x, y) => recent(x) - recent(y) || y.jours - x.jours,
@@ -884,7 +896,7 @@
       direct: DATA.colis.filter(c => c.direct && !c.rembourse).sort(tri),
       rembourse: DATA.colis.filter(c => c.rembourse).sort(tri)
     };
-    const nbArticles = l => l.reduce((n, c) => n + c.articles.length, 0);
+    const nbArticles = l => l.reduce((n, c) => n + nbCartes(c.articles), 0);
     if (!groupes[FILTRE_ATTENTE]) FILTRE_ATTENTE = 'mailbox';
     const delai = typeof k.delaiMedian === 'number' ? k.delaiMedian + ' j' : '–';
     /* Cycle CB en cours : dépenses et nombre d'achats, avancement du cycle, comparaison au cycle précédent au même jour. */
@@ -943,7 +955,7 @@
       const vides = { mailbox: '🎉 Aucun colis en route vers la mailbox', direct: 'Aucune livraison directe en France en cours.<br><small>Utilise « 🇫🇷 Livrée en France » sur un colis de l\'onglet Mailbox.</small>', rembourse: 'Aucune commande remboursée en attente.' };
       return h + `<div class="vide">${vides[FILTRE_ATTENTE]}</div>`;
     }
-    h += `<h2>${pluriel(liste.length, 'colis')} · ${pluriel(nbArticles(liste), 'article')}</h2>`;
+    h += `<h2>${pluriel(liste.length, 'colis')} · ${pluriel(nbArticles(liste), 'carte')}</h2>`;
 
     const aujourdhui = isoLocal(Date.now());
     const icone = c => c.rembourse ? '💸' : c.direct ? '🇫🇷' : estEsu(c.tracking) ? '✉️' : c.tracking ? '📦' : '⏳';
@@ -951,7 +963,7 @@
         <div class="colis-tete-ligne"><span class="colis-ico">${icone(c)}</span>
           <div class="trk">${lienSuivi(c.tracking, c.commande)}</div>
           <span class="badge ${couleurJours(c.jours)}">${c.jours === 0 ? 'auj.' : c.jours + ' j'}</span></div>
-        <ul>${c.articles.map(a => `<li class="ligne"><div>${esc(a.article)}
+        <ul>${c.articles.map(a => `<li class="ligne"><div>${nomCarte(a)}
             <small><span class="prix-detail">${detailPrix(a)}</span> · ${esc(a.vendeur)} · ${dateFr(a.dateAchat)}</small></div>
             <div class="actions ligne-act">
               ${c.articles.length > 1 ? `<button class="mini" data-recu="${esc(a.id)}">Reçu</button>` : ''}
@@ -967,13 +979,13 @@
                 <button class="rouge" data-annuler-cmd="${esc(a.id)}">🚫 Commande annulée</button>
               </div></details>
             </div></li>`).join('')}</ul>
-        <div class="colis-pied"><span>${fraisColis(c) || pluriel(c.articles.length, 'article')}</span>${c.rembourse
+        <div class="colis-pied"><span>${fraisColis(c) || pluriel(nbCartes(c.articles), 'carte')}</span>${c.rembourse
           ? `<span><s>${eur(c.total)}</s> remboursé</span>`
           : `<span class="total-paye"><small>Total payé</small><b>${eur(c.total)}</b></span>`}</div>
         ${c.direct ? `<label class="meta" for="date-fr-${i}" style="display:block;margin:10px 0 4px">Date de réception en France</label>
           <input type="date" id="date-fr-${i}" value="${aujourdhui}" max="${aujourdhui}">
-          <button class="btn" data-recu-france="${esc(c.articles.map(a => a.id).join('|'))}" data-champ-date="date-fr-${i}" style="margin-top:8px">🇫🇷 Reçue en France${c.articles.length > 1 ? ` (${c.articles.length} cartes)` : ''}</button>`
-        : `<button class="btn" data-recu="${esc(c.articles.map(a => a.id).join('|'))}">✅ Colis reçu${c.articles.length > 1 ? ` (${c.articles.length} articles)` : ''}</button>`}
+          <button class="btn" data-recu-france="${esc(c.articles.map(a => a.id).join('|'))}" data-champ-date="date-fr-${i}" style="margin-top:8px">🇫🇷 Reçue en France${nbCartes(c.articles) > 1 ? ` (${nbCartes(c.articles)} cartes)` : ''}</button>`
+        : `<button class="btn" data-recu="${esc(c.articles.map(a => a.id).join('|'))}">✅ Colis reçu${nbCartes(c.articles) > 1 ? ` (${nbCartes(c.articles)} cartes)` : ''}</button>`}
       </div>`;
     return h + liste.map((c, i) => carteColis(c, FILTRE_ATTENTE + i)).join('');
   }
@@ -982,7 +994,7 @@
   /* ───── Vue : reçus (tous les colis, avec les mêmes tris qu'« En attente ») ───── */
   function vueRecus() {
     if (!DATA.recus.length) return '<div class="vide">Aucun colis reçu pour l\'instant</div>';
-    const nbFrance = DATA.recus.filter(a => a.retourFrance).length;
+    const nbFrance = nbCartes(DATA.recus.filter(a => a.retourFrance));
     const recus = MASQUER_FR ? DATA.recus.filter(a => !a.retourFrance) : DATA.recus;
     /* Un colis = même n° de suivi, reçu le même jour. */
     const groupes = {};
@@ -1004,21 +1016,21 @@
     let h = `<div class="chips">${[['recents', '🆕 Plus récents'], ['anciens', '⏳ Plus anciens'], ['chers', '💶 Plus chers'], ['moinsChers', '🪙 Moins chers']]
       .map(([k, t]) => `<button data-tri-recus="${k}" class="${TRI_RECUS === k ? 'on' : ''}">${t}</button>`).join('')}</div>
       <div class="chips"><button data-filtre-fr="1" class="${MASQUER_FR ? 'on' : ''}">🇫🇷 Rapatriées : ${MASQUER_FR ? 'masquées' : 'affichées'} (${nbFrance})</button></div>
-      <div class="meta" style="margin:0 0 12px">${pluriel(colis.length, 'colis')} · ${pluriel(recus.length, 'carte')} · ${eur(recus.reduce((s, a) => s + a.prix, 0))}${MASQUER_FR && nbFrance ? ` · ${nbFrance} rapatriée${nbFrance > 1 ? 's' : ''} masquée${nbFrance > 1 ? 's' : ''}` : ''}</div>`;
+      <div class="meta" style="margin:0 0 12px">${pluriel(colis.length, 'colis')} · ${pluriel(nbCartes(recus), 'carte')} · ${eur(recus.reduce((s, a) => s + a.prix, 0))}${MASQUER_FR && nbFrance ? ` · ${nbFrance} rapatriée${nbFrance > 1 ? 's' : ''} masquée${nbFrance > 1 ? 's' : ''}` : ''}</div>`;
     if (!colis.length) return h + '<div class="vide">Toutes tes cartes reçues ont été rapatriées 🇫🇷</div>';
     /* Rappel « sans photo » : 30 derniers jours, sans compter les livraisons directes en France (pas de photo de mailbox). */
     const limite30 = isoLocal(Date.now() - 30 * 86400000);
-    const sansPhoto = DATA.tout.filter(a => a.arrive && !a.annule && !a.photo && !a.direct && a.dateArrivee && a.dateArrivee >= limite30).length;
-    if (sansPhoto) h += `<div class="card" style="background:var(--orange-soft);border-color:transparent;color:var(--orange)">📷 ${pluriel(sansPhoto, 'article')} reçu${sansPhoto > 1 ? 's' : ''} ces 30 derniers jours sans photo</div>`;
+    const sansPhoto = nbCartes(DATA.tout.filter(a => a.arrive && !a.annule && !a.photo && !a.direct && a.dateArrivee && a.dateArrivee >= limite30));
+    if (sansPhoto) h += `<div class="card" style="background:var(--orange-soft);border-color:transparent;color:var(--orange)">📷 ${pluriel(sansPhoto, 'carte')} reçue${sansPhoto > 1 ? 's' : ''} ces 30 derniers jours sans photo</div>`;
 
     const carte = (c, avecDate) => `<div class="card">
         <div class="top"><div class="trk">${lienSuivi(c.arts[0].tracking, c.arts[0].commande)}</div>
           <div style="display:flex;gap:6px;align-items:center;flex:none">${avecDate ? `<span class="badge vert">${c.date ? dateFr(c.date) : 'date ?'}</span>` : ''}
           ${c.arts.some(horsEbay) ? `<button class="mini bleu" data-modifier="${esc(c.arts.find(horsEbay).id)}">✏️ Modifier</button>` : ''}</div></div>
-        <ul>${c.arts.map(a => `<li class="ligne"><div>${esc(a.article)}
+        <ul>${c.arts.map(a => `<li class="ligne"><div>${nomCarte(a)}
             <small>${typeof a.delai === 'number' ? a.delai + ' j de délai · ' : ''}${eur(a.prix)}${a.direct ? ' · 🇫🇷 livrée directement en France' : a.retourFrance ? ' · 🇫🇷 rapatrié' + (a.dateRetour ? ' le ' + dateFr(a.dateRetour) : '') : ''}</small></div>
             <button class="mini gris" data-pas-recu="${esc(a.id)}">↩︎</button></li>`).join('')}</ul>
-        <div class="meta">${pluriel(c.arts.length, 'carte')} · ${eur(c.total)}</div>
+        <div class="meta">${pluriel(nbCartes(c.arts), 'carte')} · ${eur(c.total)}</div>
         ${blocPhoto(c.arts)}
       </div>`;
 
@@ -1073,8 +1085,8 @@
         : `<img class="grande" src="${DRIVE_KO ? MINI[p.id] : URL_GRANDE + encodeURIComponent(p.id)}" data-mini="${esc(p.id)}" data-hd="${esc(p.id)}" alt="" onload="miniDriveOk(this)" onerror="secoursMiniature(this)">`}
         <span class="loupe">🔍 Toucher pour zoomer</span></div>
       <div class="meta">📅 ${new Date(p.date).toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' })} · ${esc(p.nom)} · touche la photo pour zoomer sur l'étiquette</div>`;
-    if (lies.length) h += `<h2>Déjà associée à ${pluriel(colisDeLaPhoto(p.nom), 'colis')} (${pluriel(lies.length, 'carte')})</h2><div class="card"><ul style="margin:0">${lies.map(a =>
-        `<li class="ligne"><div>${esc(a.article)}<small>${lienSuivi(a.tracking, a.commande)} · ${a.arrive ? '✅ reçu le ' + dateFr(a.dateArrivee) : '⏳ en attente'}</small></div>
+    if (lies.length) h += `<h2>Déjà associée à ${pluriel(colisDeLaPhoto(p.nom), 'colis')} (${pluriel(nbCartes(lies), 'carte')})</h2><div class="card"><ul style="margin:0">${lies.map(a =>
+        `<li class="ligne"><div>${nomCarte(a)}<small>${lienSuivi(a.tracking, a.commande)} · ${a.arrive ? '✅ reçu le ' + dateFr(a.dateArrivee) : '⏳ en attente'}</small></div>
           <button class="mini rouge" data-retirer-photo="${esc(a.id)}">Retirer</button></li>`).join('')}</ul></div>`;
     const aRecevoir = DATA.colis.filter(c => !c.direct);
     if (!aRecevoir.length) return h + '<div class="vide">Aucun colis en attente à réceptionner.</div>';
@@ -1093,13 +1105,13 @@
     const cleRecherche = c => String(c.tracking || '').split('|').map(t => t.toUpperCase().replace(/[^A-Z0-9]/g, '')).filter(Boolean).join(' ');
     h += aRecevoir.map((c, i) => `<div class="card colis-photo" data-groupe-carte="${i}" data-recherche="${esc(cleRecherche(c))}">
         <label class="choix colis-tete"><input type="checkbox" data-colis="${i}">
-          <div>${c.tracking ? esc(c.tracking) : '⏳ Pas encore de n° de suivi' + (c.commande ? ' · cde ' + esc(c.commande) : '')}<small>${pluriel(c.articles.length, 'article')} · ${eur(c.total)} · ${c.jours} j</small></div></label>
+          <div>${c.tracking ? esc(c.tracking) : '⏳ Pas encore de n° de suivi' + (c.commande ? ' · cde ' + esc(c.commande) : '')}<small>${pluriel(nbCartes(c.articles), 'carte')} · ${eur(c.total)} · ${c.jours} j</small></div></label>
         ${c.articles.map(a => `<label class="choix"><input type="checkbox" class="chk-art" data-groupe="${i}" value="${esc(a.id)}">
-          <div>${esc(a.article)}<small>${esc(a.vendeur)} · acheté le ${dateFr(a.dateAchat)}</small></div></label>`).join('')}
+          <div>${nomCarte(a)}<small>${esc(a.vendeur)} · acheté le ${dateFr(a.dateAchat)}</small></div></label>`).join('')}
       </div>`).join('');
     h += `<div class="vide" id="filtre-vide" style="display:none">Aucun colis en attente avec ces chiffres.</div>`;
     h += `<div class="barre-action"><div class="compteur" id="compteur-colis"><b>0</b> colis coché · compare au nombre d'enveloppes sur la photo</div>
-      <button class="btn" id="btn-valider-photo" data-valider-photo="${esc(p.id)}" data-photo-nom="${esc(p.nom)}" disabled>Coche au moins un article</button></div>`;
+      <button class="btn" id="btn-valider-photo" data-valider-photo="${esc(p.id)}" data-photo-nom="${esc(p.nom)}" disabled>Coche au moins une carte</button></div>`;
     return h;
   }
 
@@ -1145,15 +1157,15 @@
   }
 
   function majBoutonValider() {
-    const n = document.querySelectorAll('.chk-art:checked').length;
+    const n = cartesDesIds([...document.querySelectorAll('.chk-art:checked')].map(c => c.value));
     const compteur = document.getElementById('compteur-colis');
     if (compteur) {
       const nc = [...document.querySelectorAll('.colis-photo')].filter(c => c.querySelector('.chk-art:checked')).length;
-      compteur.innerHTML = `<b>${nc}</b> colis coché${nc > 1 ? 's' : ''}${n ? ` · ${pluriel(n, 'article')}` : ''} · compare au nombre d'enveloppes sur la photo`;
+      compteur.innerHTML = `<b>${nc}</b> colis coché${nc > 1 ? 's' : ''}${n ? ` · ${pluriel(n, 'carte')}` : ''} · compare au nombre d'enveloppes sur la photo`;
       compteur.classList.toggle('actif', nc > 0);
     }
     const b = document.getElementById('btn-valider-photo');
-    if (b) { b.disabled = !n; b.textContent = n ? `✅ Valider la réception (${pluriel(n, 'article')})` : 'Coche au moins un article'; }
+    if (b) { b.disabled = !n; b.textContent = n ? `✅ Valider la réception (${pluriel(n, 'carte')})` : 'Coche au moins une carte'; }
     const f = document.getElementById('btn-france');
     if (f) { f.disabled = !n; f.textContent = n ? `🇫🇷 Noter l'envoi de ${pluriel(n, 'carte')}` : 'Coche les cartes envoyées'; }
   }
@@ -1331,7 +1343,10 @@
   function graphiqueCartes(tranchesT, etiquette) {
     const cartes = DATA.cartes || [];
     /* Renvois sans date (anciens) : comptés comme partis à la date de leur dernière arrivée connue. */
-    const sansDate = cartes.filter(c => c.f && !c.fd && c.r).map(c => c.r).sort();
+    const q = c => Math.max(1, Number(c.q) || 1);
+    const compte = l => l.reduce((n, c) => n + q(c), 0);
+    const sansDateL = cartes.filter(c => c.f && !c.fd && c.r);
+    const sansDate = sansDateL.map(c => c.r).sort();
     const repli = sansDate.length ? sansDate[sansDate.length - 1] : '';
     const dateRetour = c => c.fd || repli || c.r;
     const maintenant = new Date();
@@ -1339,10 +1354,10 @@
     const series = tranchesT.map(([a, b]) => {
       const fin = b > maintenant ? maintenant : b;
       return {
-        recues: cartes.filter(c => dans(c.r, a, b)).length,
-        attente: cartes.filter(c => !c.r && dans(c.a, a, b)).length,
-        stock: cartes.filter(c => c.r && versDate(c.r) <= fin).length
-             - cartes.filter(c => c.f && dateRetour(c) && versDate(dateRetour(c)) <= fin).length
+        recues: compte(cartes.filter(c => dans(c.r, a, b))),
+        attente: compte(cartes.filter(c => !c.r && dans(c.a, a, b))),
+        stock: compte(cartes.filter(c => c.r && versDate(c.r) <= fin))
+             - compte(cartes.filter(c => c.f && dateRetour(c) && versDate(dateRetour(c)) <= fin))
       };
     });
     const W = 340, H = 230, G = 30, D = 34, T = 26, B = 28;
@@ -1373,7 +1388,7 @@
     return `<h2>📦 Cartes à la mailbox</h2><div class="card">${svg}
       <div class="legende"><span><i style="background:var(--green)"></i>Reçues</span><span><i style="background:var(--orange)"></i>Pas encore reçues (achetées sur la période)</span>
       <span><i class="ligne-l" style="background:var(--blue)"></i>Stock à la mailbox (axe de droite) : <b style="color:var(--blue)">${dernier.stock}</b> en fin de période</span></div>
-      ${repli ? `<div class="meta">Les ${sansDate.length} cartes renvoyées sans date d'envoi sont comptées comme parties le ${dateFr(repli)}. Note la date des prochains envois dans l'onglet 🇫🇷 France.</div>` : ''}</div>`;
+      ${repli ? `<div class="meta">Les ${compte(sansDateL)} cartes renvoyées sans date d'envoi sont comptées comme parties le ${dateFr(repli)}. Note la date des prochains envois dans l'onglet 🇫🇷 France.</div>` : ''}</div>`;
   }
 
   /* ───── Vue : retour France ───── */
@@ -1386,9 +1401,9 @@
     const nbEsu = enveloppesEsu(stock);
     const nbAutres = new Set(stock.filter(a => a.tracking && !estEsu(a.tracking)).map(a => String(a.tracking).trim().toUpperCase())).size;
     let h = `<div class="kpis">
-      <div class="kpi"><b>${stock.length}</b><span>📦 cartes à la mailbox · ${eur(somme(stock))}</span>
+      <div class="kpi"><b>${nbCartes(stock)}</b><span>📦 cartes à la mailbox · ${eur(somme(stock))}</span>
         <em class="esu-ligne">✉️ ${pluriel(nbEsu, 'enveloppe')} ESU · 📦 ${nbAutres} ${nbAutres > 1 ? 'autres' : 'autre'} colis</em></div>
-      <button class="kpi ${ENVOIS_OUVERTS ? 'on' : ''}" data-envois="1"><b>${envoyes.length}</b><span>🇫🇷 déjà renvoyées en France</span>
+      <button class="kpi ${ENVOIS_OUVERTS ? 'on' : ''}" data-envois="1"><b>${nbCartes(envoyes)}</b><span>🇫🇷 déjà renvoyées en France</span>
         <em>${ENVOIS_OUVERTS ? '▲ Masquer les envois' : '▼ Voir les envois'}</em></button></div>`;
     if (ENVOIS_OUVERTS) h += listeEnvois(envoyes, somme);
 
@@ -1405,9 +1420,9 @@
           <button class="mini gris" data-tout-decocher="1">☐ Tout décocher</button></div>`;
       h += Object.keys(parDate).map((d, i) => `<div class="card">
           <label class="choix colis-tete"><input type="checkbox" data-colis="f${i}">
-            <div>Reçues le ${d ? dateFr(d) : '(date inconnue)'}<small>${pluriel(parDate[d].length, 'carte')} · ${eur(somme(parDate[d]))}</small></div></label>
+            <div>Reçues le ${d ? dateFr(d) : '(date inconnue)'}<small>${pluriel(nbCartes(parDate[d]), 'carte')} · ${eur(somme(parDate[d]))}</small></div></label>
           ${parDate[d].map(a => `<label class="choix"><input type="checkbox" class="chk-art" data-groupe="f${i}" value="${esc(a.id)}">
-            <div>${esc(a.article)}<small>${estEsu(a.tracking) ? '✉️ ESU · ' : ''}${eur(a.prix)}${a.photo ? ' · 📷 ' + esc(a.photo) : ''}</small></div></label>`).join('')}
+            <div>${nomCarte(a)}<small>${estEsu(a.tracking) ? '✉️ ESU · ' : ''}${eur(a.prix)}${a.photo ? ' · 📷 ' + esc(a.photo) : ''}</small></div></label>`).join('')}
         </div>`).join('');
       h += `<div class="barre-action"><button class="btn" id="btn-france" data-france="1" disabled>Coche les cartes envoyées</button></div>`;
     }
@@ -1435,8 +1450,8 @@
       let c = `<div class="card"><button class="envoi-tete ${ouvert ? 'ouvert' : ''}" data-envoi="${esc(k)}">
           <div><b>${direct ? '🏠 Livraison directe · reçue le ' + dateFr(d) : d ? '📮 Envoi du ' + dateFr(d) : '📮 Envois anciens (date non notée)'}</b>
             <small>${suivi ? '🚚 ' + esc(suivi) : '<span style="color:var(--orange)">⚠️ N° de suivi à ajouter</span>'}</small>
-            <small>${pluriel(liste.length, 'carte')} · ${eur(somme(liste))}</small></div>
-          ${etat || `<span class="badge">${liste.length}</span>`}<span class="chev">›</span></button>`;
+            <small>${pluriel(nbCartes(liste), 'carte')} · ${eur(somme(liste))}</small></div>
+          ${etat || `<span class="badge">${nbCartes(liste)}</span>`}<span class="chev">›</span></button>`;
       if (ouvert) {
         const tri = liste.slice().sort((a, b) => (a.article || '').localeCompare(b.article || ''));
         c += `<div class="envoi-corps">
@@ -1453,7 +1468,7 @@
                    <input type="date" id="date-recu-envoi" value="${isoLocal(Date.now())}" min="${esc(d)}" max="${isoLocal(Date.now())}" style="flex:1;min-width:0">
                    <button class="mini" data-recu-envoi="${esc(ids)}" data-recu-date="?">📬 Reçu en France</button></div></div>`) : ''}
           <button class="btn second" data-pdf-envoi="${esc(ids)}" style="margin-top:10px">📄 Liste à cocher (PDF)</button>
-          <ul>${tri.map(a => `<li>${esc(a.article)}<small>${eur(a.prixCarte ?? a.prix)}${a.tracking ? ' · ' + esc(a.tracking) : ''}${a.dateArrivee ? ' · reçue le ' + dateFr(a.dateArrivee) : ''}</small></li>`).join('')}</ul>
+          <ul>${tri.map(a => `<li>${nomCarte(a)}<small>${eur(a.prixCarte ?? a.prix)}${a.tracking ? ' · ' + esc(a.tracking) : ''}${a.dateArrivee ? ' · reçue le ' + dateFr(a.dateArrivee) : ''}</small></li>`).join('')}</ul>
           ${direct ? `<button class="mini gris" data-pas-recu="${esc(ids)}" style="margin-top:8px">↩︎ Pas encore reçue</button>`
             : d ? `<button class="mini gris" data-annuler-envoi="${esc(ids)}" style="margin-top:8px">↩︎ Annuler cet envoi</button>` : ''}</div>`;
       }
@@ -1488,7 +1503,7 @@
       : a.direct && !a.arrive ? '<span class="badge">🇫🇷 Livraison directe</span>'
       : a.direct ? '<span class="badge vert">🇫🇷 Reçue en France</span>'
       : a.arrive ? '<span class="badge vert">Reçu</span>' : '<span class="badge orange">En transit</span>';
-    return `<div class="card"><div class="top"><div>${esc(a.article)}</div>${badge}</div>
+    return `<div class="card"><div class="top"><div>${nomCarte(a)}</div>${badge}</div>
       <div class="meta"><span class="trk">${lienSuivi(a.tracking)}</span> · ${eur(a.prix)} · ${dateFr(a.dateAchat)}</div>
       ${a.annule ? `<button class="mini gris" data-retablir="${esc(a.id)}" style="margin-top:8px">↩︎ Rétablir la commande</button>`
         : horsEbay(a) ? `<button class="mini" data-modifier="${esc(a.id)}" style="margin-top:8px">✏️ Modifier l'achat</button>` : ''}
@@ -1614,9 +1629,10 @@
       const date = document.getElementById('date-envoi').value;
       const suivi = (document.getElementById('suivi-envoi').value || '').trim();
       if (!ids.length || !date) return;
-      if (!confirm(`Noter ${pluriel(ids.length, 'carte')} comme renvoyée${ids.length > 1 ? 's' : ''} en France le ${dateFr(date)}${suivi ? ' (suivi ' + suivi + ')' : ''} ?`)) return;
+      const n = cartesDesIds(ids);
+      if (!confirm(`Noter ${pluriel(n, 'carte')} comme renvoyée${n > 1 ? 's' : ''} en France le ${dateFr(date)}${suivi ? ' (suivi ' + suivi + ')' : ''} ?`)) return;
       appeler('setRetourFrance', [ids, date, suivi], b, () => { window.scrollTo(0, 0);
-        toast(`🇫🇷 ${pluriel(ids.length, 'carte')} notée${ids.length > 1 ? 's' : ''} comme envoyée${ids.length > 1 ? 's' : ''}`, '📄 Liste PDF', () => exporterPdf(ids, null), 15000); });
+        toast(`🇫🇷 ${pluriel(n, 'carte')} notée${n > 1 ? 's' : ''} comme envoyée${n > 1 ? 's' : ''}`, '📄 Liste PDF', () => exporterPdf(ids, null), 15000); });
       return;
     }
     if (ds.suiviEnvoi) {
@@ -1641,7 +1657,7 @@
     }
     if (ds.annulerEnvoi) {
       const ids = ds.annulerEnvoi.split('|');
-      if (!confirm(`Annuler cet envoi ? Les ${ids.length} cartes reviendront dans le stock de la mailbox.`)) return;
+      if (!confirm(`Annuler cet envoi ? Les ${cartesDesIds(ids)} cartes reviendront dans le stock de la mailbox.`)) return;
       appeler('setRetourFrance', [ids, ''], b, () => toast('↩︎ Envoi annulé'));
       return;
     }
@@ -1660,18 +1676,19 @@
       const ids = [...document.querySelectorAll('.chk-art:checked')].map(c => c.value);
       const date = document.getElementById('date-recep').value;
       if (!ids.length || !date) return;
-      if (!confirm(`Marquer ${pluriel(ids.length, 'article')} reçu${ids.length > 1 ? 's' : ''} le ${dateFr(date)}, avec cette photo ?`)) return;
+      const n = cartesDesIds(ids);
+      if (!confirm(`Marquer ${pluriel(n, 'carte')} reçue${n > 1 ? 's' : ''} le ${dateFr(date)}, avec cette photo ?`)) return;
       const idPhoto = ds.validerPhoto || PHOTO_SEL;
       if (!idPhoto) { toast('❌ Photo introuvable : reviens à la liste et touche la photo à nouveau.'); return; }
       appeler('recevoirAvecPhoto', [ids, String(idPhoto), date], b, () => { window.scrollTo(0, 0);
-        toast(`✅ ${pluriel(ids.length, 'article')} reçu${ids.length > 1 ? 's' : ''} le ${dateFr(date)}`); });
+        toast(`✅ ${pluriel(n, 'carte')} reçue${n > 1 ? 's' : ''} le ${dateFr(date)}`); });
       return;
     }
     if (ds.recu) {
-      const ids = ds.recu.split('|');
-      if (ids.length > 1 && !confirm(`Marquer les ${ids.length} articles de ce colis comme reçus aujourd'hui ?`)) return;
+      const ids = ds.recu.split('|'), n = cartesDesIds(ids);
+      if (ids.length > 1 && !confirm(`Marquer les ${n} cartes de ce colis comme reçues aujourd'hui ?`)) return;
       appeler('setReception', [ids, true], b, () =>
-        toast(`✅ ${pluriel(ids.length, 'article')} reçu${ids.length > 1 ? 's' : ''}`, '📷 Ajouter photo', () => ouvrirPhoto(ids)));
+        toast(`✅ ${pluriel(n, 'carte')} reçue${n > 1 ? 's' : ''}`, '📷 Ajouter photo', () => ouvrirPhoto(ids)));
     } else if (ds.pasRecu) {
       if (!confirm('Remettre cet article « en attente » ? Sa date d\'arrivée et sa photo seront retirées.')) return;
       appeler('setReception', [ds.pasRecu.split('|'), false], b, () => toast('↩︎ Remis en attente'));
@@ -1696,8 +1713,9 @@
       const ids = ds.recuFrance.split('|');
       const champ = document.getElementById(ds.champDate);
       const date = (champ && champ.value) || isoLocal(Date.now());
-      if (!confirm(`Noter ${pluriel(ids.length, 'carte')} reçue${ids.length > 1 ? 's' : ''} en France le ${dateFr(date)} ?\nElle${ids.length > 1 ? 's seront' : ' sera'} comptée${ids.length > 1 ? 's' : ''} comme rapatriée${ids.length > 1 ? 's' : ''}, sans passer par le stock de la mailbox.`)) return;
-      appeler('recevoirEnFrance', [ids, date], b, () => toast(`🇫🇷 ${pluriel(ids.length, 'carte')} reçue${ids.length > 1 ? 's' : ''} en France`));
+      const n = cartesDesIds(ids);
+      if (!confirm(`Noter ${pluriel(n, 'carte')} reçue${n > 1 ? 's' : ''} en France le ${dateFr(date)} ?\nElle${n > 1 ? 's seront' : ' sera'} comptée${n > 1 ? 's' : ''} comme rapatriée${n > 1 ? 's' : ''}, sans passer par le stock de la mailbox.`)) return;
+      appeler('recevoirEnFrance', [ids, date], b, () => toast(`🇫🇷 ${pluriel(n, 'carte')} reçue${n > 1 ? 's' : ''} en France`));
     } else if (ds.plusRembourse) {
       appeler('setRemboursement', [[ds.plusRembourse], false], b, () => toast('↩︎ Remboursement retiré'));
     } else if (ds.retablir) {
@@ -1726,7 +1744,7 @@
   function ouvrirPhoto(ids) {
     idsPhoto = ids;
     const avecPhoto = DATA.tout.some(a => ids.includes(a.id) && a.photo);
-    document.getElementById('feuille-info').textContent = `Sera associée à ${pluriel(ids.length, 'article')}.`;
+    document.getElementById('feuille-info').textContent = `Sera associée à ${pluriel(cartesDesIds(ids), 'carte')}.`;
     document.getElementById('btn-sans-photo').style.display = avecPhoto ? '' : 'none';
     document.getElementById('grille').innerHTML = DATA.photosRecentes.length
       ? DATA.photosRecentes.slice(0, 24).map(p => `<button data-fichier="${esc(p.id)}">${imgMini(p.id)}<span>${p.date ? new Date(p.date).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) + ' · ' : ''}${esc(p.nom)}</span></button>`).join('')
