@@ -41,8 +41,10 @@
   .entete .logo { width: 40px; height: 40px; flex: none; border-radius: 13px; display: grid; place-items: center; font-size: 21px;
                   background: linear-gradient(140deg, #3b82f6, #1d4ed8); box-shadow: 0 4px 12px rgba(37,99,235,.35); }
   .entete .titre { flex: 1; min-width: 0; }
-  header h1 { margin: 0; font-size: 21px; font-weight: 800; letter-spacing: -.02em; color: var(--ink); }
-  header p { margin: 1px 0 0; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  header h1 { margin: 0; font-size: 21px; line-height: 1.15; font-weight: 800; letter-spacing: -.02em; color: var(--ink); }
+  header p { margin: 2px 0 0; font-size: 11.5px; line-height: 1.3; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  header p span { display: block; overflow: hidden; text-overflow: ellipsis; }
+  .entete .logo img { width: 100%; height: 100%; display: block; border-radius: inherit; }
   .refresh { flex: none; display: grid; place-items: center; min-width: 40px; height: 40px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--line);
              background: var(--card); color: var(--ink); font: inherit; font-size: 13px; font-weight: 700; box-shadow: 0 1px 2px rgba(23,32,51,.06); }
   .refresh:active { transform: scale(.96); }
@@ -121,6 +123,17 @@
   .kpi b { display: block; font-size: 21px; font-variant-numeric: tabular-nums; }
   .kpi span { font-size: 12px; color: var(--muted); }
   .kpi.alerte b { color: var(--red); }
+  .cycle-ligne { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--muted); margin: 0 0 12px; }
+  .cycle-ligne b { color: var(--ink); }
+  #cycle { position: fixed; left: 0; right: 0; bottom: 0; z-index: 8; background: var(--bg); display: none;
+           border-radius: 18px 18px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); max-height: 92vh; overflow-y: auto; }
+  #cycle h3 { margin: 0 0 4px; font-size: 17px; }
+  .jours { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 14px 0 4px; }
+  .jours button { aspect-ratio: 1; min-height: 40px; border: 1px solid var(--line); border-radius: 12px; background: var(--card);
+                  color: var(--ink); font: inherit; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .jours button.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .jours button:disabled { opacity: .5; }
+  .cy-apercu { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--blue-soft); color: var(--blue); font-size: 14px; }
   .cycle-reglage { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 12.5px; color: var(--muted); margin: 0 0 12px; }
   .cycle-reglage select { font: inherit; font-size: 14px; font-weight: 700; color: var(--blue); padding: 4px 8px; border-radius: 10px;
     border: 1px solid var(--line); background: var(--card); }
@@ -134,7 +147,7 @@
   .envoi-tete .chev { font-size: 18px; color: var(--muted); transition: transform .15s; }
   .envoi-tete.ouvert .chev { transform: rotate(90deg); }
   .envoi-corps { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
-  .filtre-colis { position: sticky; top: calc(64px + env(safe-area-inset-top)); z-index: 3; background: var(--bg); padding: 10px 0 6px; margin-bottom: 6px; }
+  .filtre-colis { position: sticky; top: var(--entete, calc(64px + env(safe-area-inset-top))); z-index: 3; background: var(--bg); padding: 10px 0 6px; margin-bottom: 6px; }
   .filtre-colis input { margin: 0; font-size: 17px; letter-spacing: .04em; }
   .filtre-colis .meta { margin: 6px 2px 0; }
   .sep-coches { margin: 20px 0 10px; padding-top: 14px; border-top: 2px dashed var(--line); color: var(--green); }
@@ -393,6 +406,14 @@
   <button class="btn second" id="rg-fermer">Fermer</button>
 </div>
 
+<div id="cycle" role="dialog" aria-modal="true">
+  <h3>💳 Début du cycle de ta carte</h3>
+  <div class="meta">Touche le jour où ton relevé recommence. Chaque cycle porte le nom du mois où il se termine, comme sur le relevé.</div>
+  <div class="jours" id="cy-jours"></div>
+  <div class="cy-apercu" id="cy-apercu"></div>
+  <button class="btn second" id="cy-fermer">Fermer</button>
+</div>
+
 <nav>
   <button data-vue="attente" class="on"><i>🚚</i>En attente</button>
   <button data-vue="photos"><i>📷</i>Photos<b id="nb-photos"></b></button>
@@ -538,7 +559,7 @@
       });
     });
     const annuler = document.getElementById('cx-annuler');
-    if (annuler) annuler.addEventListener('click', () => { if (DATA) { afficher(); majEntete(); } else charger(); });
+    if (annuler) annuler.addEventListener('click', () => { if (DATA) { afficher(); majEntete(''); } else charger(); });
     window.scrollTo(0, 0);
   }
 
@@ -961,12 +982,12 @@
 
     const carte = (c, avecDate) => `<div class="card">
         <div class="top"><div class="trk">${lienSuivi(c.arts[0].tracking, c.arts[0].commande)}</div>
-          ${avecDate ? `<span class="badge vert">${c.date ? dateFr(c.date) : 'date ?'}</span>` : ''}</div>
+          <div style="display:flex;gap:6px;align-items:center;flex:none">${avecDate ? `<span class="badge vert">${c.date ? dateFr(c.date) : 'date ?'}</span>` : ''}
+          ${c.arts.some(horsEbay) ? `<button class="mini bleu" data-modifier="${esc(c.arts.find(horsEbay).id)}">✏️ Modifier</button>` : ''}</div></div>
         <ul>${c.arts.map(a => `<li class="ligne"><div>${esc(a.article)}
             <small>${typeof a.delai === 'number' ? a.delai + ' j de délai · ' : ''}${eur(a.prix)}${a.direct ? ' · 🇫🇷 livrée directement en France' : a.retourFrance ? ' · 🇫🇷 rapatrié' + (a.dateRetour ? ' le ' + dateFr(a.dateRetour) : '') : ''}</small></div>
             <button class="mini gris" data-pas-recu="${esc(a.id)}">↩︎</button></li>`).join('')}</ul>
         <div class="meta">${pluriel(c.arts.length, 'carte')} · ${eur(c.total)}</div>
-        ${c.arts.some(horsEbay) ? `<button class="mini" data-modifier="${esc(c.arts.find(horsEbay).id)}" style="margin:8px 0 2px">✏️ Modifier l'achat</button>` : ''}
         ${blocPhoto(c.arts)}
       </div>`;
 
@@ -1151,9 +1172,8 @@
 
     let h = `<div class="chips">${chips}</div>
       <div class="meta" style="margin:-4px 0 6px">📅 ${debut.toLocaleDateString('fr-FR')} → ${new Date(fin - 1).toLocaleDateString('fr-FR')}</div>
-      <label class="cycle-reglage">💳 Mon cycle de carte va du
-        <select id="jour-cycle">${Array.from({ length: 28 }, (_, i) => `<option value="${i + 1}"${i + 1 === JOUR_CYCLE_CB ? ' selected' : ''}>${i + 1}</option>`).join('')}</select>
-        ${JOUR_CYCLE_CB === 1 ? 'à la fin du mois (mois civil)' : `au ${JOUR_CYCLE_CB - 1} du mois suivant`}</label>
+      <div class="cycle-ligne"><span>💳 Cycle de carte : <b>${periodeCycleCB()}</b></span>
+        <button class="mini" data-cycle="1">📅 Changer</button></div>
       <div class="kpis">
         <div class="kpi"><b>${eur(total)}</b><span>💰 dépensés, dont ${eur(port)} de port et ${eur(taxes)} de taxes</span></div>
         <div class="kpi"><b>${lignes.length}</b><span>🛒 achats</span></div>
@@ -1527,6 +1547,7 @@
     if (!b) return;
     const ds = b.dataset;
     if (ds.periode) { PERIODE = ds.periode; afficher(); return; }
+    if (ds.cycle) { ouvrirCycle(); return; }
     if (ds.tri) { TRI = ds.tri; afficher(); return; }
     if (ds.filtreAttente) { FILTRE_ATTENTE = ds.filtreAttente; afficher(); return; }
     if (ds.triRecus) { TRI_RECUS = ds.triRecus; afficher(); return; }
@@ -1878,11 +1899,29 @@
       .withFailureHandler(e => { bouton.disabled = false; bouton.textContent = texte; $a('rg-erreur').textContent = '❌ ' + (e && e.message ? e.message : e); })[fonction](arg);
   }
   $a('btn-reglages').addEventListener('click', ouvrirReglages);
-  document.addEventListener('change', e => {
-    if (e.target.id !== 'jour-cycle') return;
-    const j = Number(e.target.value);
-    appeler('setJourCycle', [j], null, () => toast(`💳 Cycle ${j === 1 ? 'du 1er à la fin du mois' : 'du ' + j + ' au ' + (j - 1)} enregistré`));
+  /* Feuille « cycle de carte » : grille des jours 1 à 28, comme un calendrier. */
+  function ouvrirCycle() {
+    $a('cy-jours').innerHTML = Array.from({ length: 28 }, (_, i) => `<button type="button" data-jour="${i + 1}" class="${i + 1 === JOUR_CYCLE_CB ? 'on' : ''}">${i + 1}</button>`).join('');
+    const [a, b] = bornes('cycle'), jm = d => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+    $a('cy-apercu').textContent = `Cycle en cours : du ${jm(a)} au ${jm(new Date(b - 1))}`;
+    $a('voile').style.display = 'block';
+    $a('cycle').style.display = 'block';
+  }
+  function fermerCycle() {
+    $a('cycle').style.display = 'none';
+    if (!['feuille', 'ajout', 'reglages'].some(id => $a(id).style.display === 'block')) $a('voile').style.display = 'none';
+  }
+  $a('cy-jours').addEventListener('click', e => {
+    const b = e.target.closest('button[data-jour]');
+    if (!b) return;
+    const j = Number(b.dataset.jour);
+    if (j === JOUR_CYCLE_CB) { fermerCycle(); return; }
+    $a('cy-jours').querySelectorAll('button').forEach(x => { x.disabled = true; x.classList.toggle('on', x === b); });
+    appeler('setJourCycle', [j], null, () => { fermerCycle(); toast(`💳 Cycle ${j === 1 ? 'du 1er à la fin du mois' : 'du ' + j + ' au ' + (j - 1)} enregistré`); });
+    setTimeout(() => $a('cy-jours').querySelectorAll('button').forEach(x => { x.disabled = false; }), 15000);
   });
+  $a('cy-fermer').addEventListener('click', fermerCycle);
+  $a('voile').addEventListener('click', fermerCycle);
   $a('rg-fermer').addEventListener('click', fermerReglages);
   $a('rg-cx-changer').addEventListener('click', () => { fermerReglages(); afficherConnexion(); });
   $a('rg-cx-oublier').addEventListener('click', () => {
@@ -1953,11 +1992,20 @@
   }
 
   /* En-tête : quand le classeur a été lu (et la dernière synchro eBay). */
-  function majEntete(enCours) {
+  /* etat : '' (à jour), 'maj' (mise à jour en cours) ou 'ko' (pas pu mettre à jour). */
+  function majEntete(etat) {
     if (!DATA) return;
-    document.getElementById('maj').textContent = (enCours ? '⏳ Mise à jour… · ' : '') + 'Classeur lu le ' + DATA.majLe +
-      (DATA.derniereSynchroEbay ? ' · eBay synchro le ' + DATA.derniereSynchroEbay : '');
+    const lu = String(DATA.majLe || '').replace(/^(\d\d\/\d\d)\/\d{4} (\d\d:\d\d)$/, '$1 à $2');
+    const ligne1 = etat === 'maj' ? '⏳ Mise à jour… · lu le ' + lu : etat === 'ko' ? '⚠️ Pas à jour · lu le ' + lu : '📄 Classeur lu le ' + lu;
+    document.getElementById('maj').innerHTML = `<span>${esc(ligne1)}</span>` +
+      (DATA.derniereSynchroEbay ? `<span>🛒 eBay synchronisé le ${esc(DATA.derniereSynchroEbay)}</span>` : '');
+    mesurerEntete();
   }
+  /* Hauteur réelle de l'en-tête, pour que la barre de recherche collante (onglet Photos) se place juste dessous. */
+  function mesurerEntete() {
+    document.documentElement.style.setProperty('--entete', document.querySelector('header').offsetHeight + 'px');
+  }
+  window.addEventListener('resize', mesurerEntete);
 
   /* Données reçues (du script, ou du dernier état gardé sur le téléphone) : boutons de l'en-tête, puis affichage. */
   function recevoirDonnees(d) {
@@ -1977,7 +2025,7 @@
     if (AUTONOME && e && (e.code === 'cle' || e.code === 'pas-de-cle' || e.code === 'config')) { afficherConnexion(message); return; }
     if (ecranDonnees()) {
       /* On garde le dernier état à l'écran, en le signalant. */
-      document.getElementById('maj').textContent = '⚠️ Pas à jour · classeur lu le ' + DATA.majLe;
+      majEntete('ko');
       toast('⚠️ ' + message, '↻ Réessayer', charger, 12000);
       return;
     }
@@ -1994,7 +2042,7 @@
     /* Des données sont déjà là : elles restent à l'écran pendant la mise à jour. */
     if (DATA) {
       if (!ecranDonnees()) afficher();
-      majEntete(true);
+      majEntete('maj');
     } else {
       document.getElementById('maj').textContent = 'Chargement…';
       document.getElementById('vue').innerHTML = '<div class="chargement">Chargement des données…</div>';
@@ -2007,7 +2055,7 @@
         if (!d) return echecChargement({ message: 'Le script a renvoyé une réponse vide.' });
         DERNIER_CHARGEMENT = Date.now();
         recevoirDonnees(d);
-        majEntete(false);
+        majEntete('');
         /* Version tout-en-un : réglages ouverts d'office tant que le dossier photos n'est pas réglé. */
         if (d.reglages && !d.reglages.dossier && !REGLAGES_PROPOSES) { REGLAGES_PROPOSES = true; setTimeout(ouvrirReglages, 300); }
         /* Drive bloqué : on prépare en fond les miniatures des 30 photos les plus récentes. */
@@ -2021,12 +2069,13 @@
      sur le téléphone, affiché tout de suite, et mise à jour depuis le script. */
   if (AUTONOME) {
     document.getElementById('btn-reglages').style.display = '';
+    document.querySelector('.entete .logo').innerHTML = '<img src="icone-180.png" alt="">';
     /* 🛒 eBay : affiché seulement si le script dit que la synchro est configurée. */
     document.getElementById('btn-ebay').style.display = 'none';
     if ('serviceWorker' in navigator && window.isSecureContext)
       navigator.serviceWorker.register('sw.js').catch(() => { /* pas de mode hors ligne : la page marche quand même */ });
     lireEtat().then(d => {
-      if (d && !DATA) { ETAT_SAUVE = d; recevoirDonnees(d); majEntete(true); }
+      if (d && !DATA) { ETAT_SAUVE = d; recevoirDonnees(d); majEntete('maj'); }
       charger();
     });
   } else {

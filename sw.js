@@ -5,7 +5,7 @@
  * Changer COQUILLE (v2, v3…) quand on modifie les icônes ou le manifest. La page, elle, est
  * toujours reprise sur le réseau quand il répond vite : une mise à jour arrive au lancement suivant.
  */
-const COQUILLE = 'mb-coquille-v1';
+const COQUILLE = 'mb-coquille-v2';
 const FICHIERS = ['./', './index.html', './manifest.webmanifest', './icone-180.png', './icone-192.png', './icone-512.png'];
 
 self.addEventListener('install', e => {
