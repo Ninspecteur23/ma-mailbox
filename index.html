@@ -511,7 +511,7 @@
   const AUTONOME = !(window.google && google.script && google.script.run);
   const CLE_API = 'mb_api', CACHE_DONNEES = 'mb-donnees', ADRESSE_ETAT = 'etat-donnees.json';
   let API = null, ETAT_SAUVE = null, ETAT_ENTETE = '';
-  const VERSION_PAGE = '20/12/2026 · 5';
+  const VERSION_PAGE = '20/12/2026 · 7';
   try { API = JSON.parse(localStorage.getItem(CLE_API) || 'null'); } catch (e) { API = null; }
   if (!API || !API.url || !API.cle) API = null;
 
@@ -1488,12 +1488,28 @@
   }
   /* Contenu, sans carton ni recalage. Courriers fermés : cartes en toploader (+ sleeve), enveloppes ESU, cartes de lots nues.
      Courriers ouverts : chaque carte, lots compris, en toploader + sleeve + team bag, sans enveloppe. */
+  /* Trois groupes qui s'additionnent : cartes seules en toploader, cartes en enveloppe ESU (en toploader aussi),
+     cartes de lots. Les enveloppes ESU (une par n° de suivi) s'ajoutent au poids, pas au nombre de cartes. */
   function poidsObjets(liste, E, ouvert) {
-    let enToploader = 0, enLot = 0;
-    liste.forEach(a => { if (!ouvert && horsEbay(a) && qteDe(a) > 1) enLot += qteDe(a); else enToploader += qteDe(a); });
+    let enSeules = 0, enEsu = 0, enLot = 0;
+    liste.forEach(a => {
+      const q = qteDe(a);
+      if (!ouvert && horsEbay(a) && q > 1) enLot += q;
+      else if (!ouvert && estEsu(a.tracking)) enEsu += q;
+      else enSeules += q;
+    });
     const enveloppes = ouvert ? 0 : enveloppesEsu(liste);
     const parCarte = E.carte + E.sleeve + E.toploader + (ouvert ? E.teambag : 0);
-    return { enToploader, enLot, enveloppes, ouvert: !!ouvert, g: enToploader * parCarte + enLot * E.carte + enveloppes * E.enveloppe };
+    return { enSeules, enEsu, enLot, enveloppes, cartes: enSeules + enEsu + enLot, ouvert: !!ouvert,
+      g: (enSeules + enEsu) * parCarte + enLot * E.carte + enveloppes * E.enveloppe };
+  }
+  /* « 336 cartes : 93 seules en toploader · 110 en enveloppe ESU · 133 de lots, sans protection » */
+  function detailContenu(o) {
+    if (o.ouvert) return `${pluriel(o.cartes, 'carte')} : ${o.cartes > 1 ? 'toutes' : 'seule'} en toploader + team bag`;
+    const esu = o.enEsu ? `${o.enEsu} en enveloppe ESU${o.enveloppes !== o.enEsu ? ` (${pluriel(o.enveloppes, 'enveloppe')})` : ''}`
+      : o.enveloppes ? pluriel(o.enveloppes, 'enveloppe') + ' ESU' : '';
+    return `${pluriel(o.cartes, 'carte')} : ` + [o.enSeules ? `${o.enSeules} ${o.enSeules > 1 ? 'seules' : 'seule'} en toploader` : '', esu,
+      o.enLot ? `${o.enLot} de lots, sans protection` : ''].filter(Boolean).join(' · ');
   }
   function estimer(liste) {
     const E = ESTIM, o = poidsObjets(liste, E, E.ouvre);
@@ -1503,7 +1519,7 @@
     const envoiUsd = liste.length ? fedexUsd + E.fraisMailbox + E.assurance : 0;
     const valeur = liste.reduce((s, a) => s + (a.prixCarte ?? a.prix ?? 0), 0);
     const taux = tauxUsd();
-    const r = Object.assign({}, o, { grammes, facture, fedexUsd, envoiUsd, valeur, cartes: o.enToploader + o.enLot, petit: valeur <= 150,
+    const r = Object.assign({}, o, { grammes, facture, fedexUsd, envoiUsd, valeur, petit: valeur <= 150,
       envoi: null, droits: null, tva: null, dossier: null, livraison: null, total: null });
     if (taux && liste.length) {
       r.envoi = envoiUsd * taux;
@@ -1528,8 +1544,7 @@
   }
   function blocEstimation(liste, coches) {
     const r = estimer(liste), e = x => x === null ? '…' : eur(x);
-    const detail = [r.enToploader ? pluriel(r.enToploader, 'carte') + ' en toploader' + (r.ouvert ? ' + team bag' : '') : '', r.enveloppes ? pluriel(r.enveloppes, 'enveloppe') + ' ESU' : '',
-      r.enLot ? pluriel(r.enLot, 'carte') + ' de lots, sans protection' : '', liste.length ? 'carton ' + ESTIM.carton + ' g' : '',
+    const detail = [liste.length ? detailContenu(r) : '', liste.length ? 'carton ' + ESTIM.carton + ' g' : '',
       liste.length && (ESTIM.coef || 1) !== 1 ? 'recalé ×' + String(Math.round(ESTIM.coef * 100) / 100).replace('.', ',') : ''].filter(Boolean).join(' · ');
     return `<div class="estim" id="estim">
         <div class="estim-tete"><b>⚖️ ${coches ? 'Envoi des cartes cochées' : 'Si tu renvoies tout le stock'}</b><button class="mini gris" data-estim-reglages="1">⚙️ Régler</button></div>
@@ -1565,11 +1580,12 @@
     const stock = actives.filter(a => a.arrive && !a.retourFrance)
       .sort((a, b) => (b.dateArrivee || '').localeCompare(a.dateArrivee || ''));
     const envoyes = actives.filter(a => a.retourFrance);
-    const somme = l => l.reduce((s, a) => s + a.prix, 0);
+    /* Onglet France : prix des cartes seul (sans port ni taxes US), la même valeur que celle déclarée en douane. */
+    const somme = l => l.reduce((s, a) => s + (a.prixCarte ?? a.prix), 0);
     const nbEsu = enveloppesEsu(stock);
     const nbAutres = new Set(stock.filter(a => a.tracking && !estEsu(a.tracking)).map(a => String(a.tracking).trim().toUpperCase())).size;
     let h = `<div class="kpis">
-      <div class="kpi"><b>${nbCartes(stock)}</b><span>📦 cartes à la mailbox · ${eur(somme(stock))}</span>
+      <div class="kpi"><b>${nbCartes(stock)}</b><span>📦 cartes à la mailbox · ${eur(somme(stock))} sans port ni taxes</span>
         <em class="esu-ligne">✉️ ${pluriel(nbEsu, 'enveloppe')} ESU · 📦 ${nbAutres} ${nbAutres > 1 ? 'autres' : 'autre'} colis</em></div>
       <button class="kpi ${ENVOIS_OUVERTS ? 'on' : ''}" data-envois="1"><b>${nbCartes(envoyes)}</b><span>🇫🇷 déjà renvoyées en France</span>
         <em>${ENVOIS_OUVERTS ? '▲ Masquer les envois' : '▼ Voir les envois'}</em></button></div>`;
@@ -1591,7 +1607,7 @@
           <label class="choix colis-tete"><input type="checkbox" data-colis="f${i}">
             <div>Reçues le ${d ? dateFr(d) : '(date inconnue)'}<small>${pluriel(nbCartes(parDate[d]), 'carte')} · ${eur(somme(parDate[d]))}</small></div></label>
           ${parDate[d].map(a => `<label class="choix"><input type="checkbox" class="chk-art" data-groupe="f${i}" value="${esc(a.id)}">
-            <div>${nomCarte(a)}<small>${estEsu(a.tracking) ? '✉️ ESU · ' : ''}${eur(a.prix)}${a.photo ? ' · 📷 ' + esc(a.photo) : ''}</small></div></label>`).join('')}
+            <div>${nomCarte(a)}<small>${estEsu(a.tracking) ? '✉️ ESU · ' : ''}${eur(a.prixCarte ?? a.prix)}${a.photo ? ' · 📷 ' + esc(a.photo) : ''}</small></div></label>`).join('')}
         </div>`).join('');
       h += `<div class="barre-action"><div class="estim-barre" id="estim-barre"></div><button class="btn" id="btn-france" data-france="1" disabled>Coche les cartes envoyées</button></div>`;
     }
@@ -2212,8 +2228,7 @@
     const env = envoisPasses().find(x => x.cle === $a('es-envoi').value);
     if (!env) { $a('es-envoi-estime').textContent = ''; return; }
     const v = lireChampsEstimation(true) || ESTIM, o = poidsObjets(env.cartes, v, $a('es-ouvert').checked);
-    $a('es-envoi-estime').textContent = `Avec les poids ci-dessous, sans recalage : ≈ ${kg(v.carton + o.g)} (${o.ouvert
-      ? pluriel(o.enToploader, 'carte') + ' en toploader + team bag' : pluriel(o.enToploader + o.enLot, 'carte') + ', ' + pluriel(o.enveloppes, 'enveloppe') + ' ESU'}).`;
+    $a('es-envoi-estime').textContent = `Avec les poids ci-dessous, sans recalage : ≈ ${kg(v.carton + o.g)} (${detailContenu(o)}).`;
   }
   function ouvrirEstimation() {
     remplirEstimation(ESTIM);
